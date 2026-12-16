@@ -17,6 +17,9 @@ import jakarta.persistence.LockModeType;
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Customer> findLockedByCustomerId(Long customerId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Customer> findLockedByCustomerIdAndStatus(Long accountId, AccountStatus status);
 
     Optional<Customer> findByEmail(String email);
