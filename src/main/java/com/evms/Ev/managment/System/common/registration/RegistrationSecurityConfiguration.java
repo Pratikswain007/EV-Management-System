@@ -1,16 +1,18 @@
 package com.evms.Ev.managment.System.common.registration;
 
-import static org.springframework.security.config.Customizer.withDefaults;
-
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
+import com.evms.Ev.managment.System.admin.controller.AdminLoginController;
+import com.evms.Ev.managment.System.company.controller.EvCompanyLoginController;
 import com.evms.Ev.managment.System.company.controller.EvCompanyRegistrationController;
+import com.evms.Ev.managment.System.customer.controller.CustomerLoginController;
 import com.evms.Ev.managment.System.customer.controller.CustomerRegistrationController;
+import com.evms.Ev.managment.System.security.AccountTokenConverter;
 
 import jakarta.servlet.DispatcherType;
 
@@ -18,19 +20,24 @@ import jakarta.servlet.DispatcherType;
 public class RegistrationSecurityConfiguration {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        var paths = PathPatternRequestMatcher.withDefaults();
-        var customerRegistration = paths.matcher(HttpMethod.POST, CustomerRegistrationController.REGISTRATION_PATH);
-        var companyRegistration = paths.matcher(HttpMethod.POST, EvCompanyRegistrationController.REGISTRATION_PATH);
-
+    SecurityFilterChain securityFilterChain(HttpSecurity http, AccountTokenConverter accounts) throws Exception {
         return http
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // API authentication uses the Authorization header, with no session or cookie credentials.
+                .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(customerRegistration, companyRegistration).permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                CustomerRegistrationController.REGISTRATION_PATH,
+                                EvCompanyRegistrationController.REGISTRATION_PATH,
+                                CustomerLoginController.LOGIN_PATH,
+                                EvCompanyLoginController.LOGIN_PATH,
+                                AdminLoginController.LOGIN_PATH).permitAll()
+                        .requestMatchers("/api/customers/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/companies/**").hasRole("EV_COMPANY")
+                        .requestMatchers("/api/admins/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
-                .csrf(csrf -> csrf.ignoringRequestMatchers(customerRegistration, companyRegistration))
-                .httpBasic(withDefaults())
-                .formLogin(withDefaults())
+                .oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtAuthenticationConverter(accounts)))
                 .build();
     }
 }
