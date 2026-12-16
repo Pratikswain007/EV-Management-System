@@ -5,14 +5,20 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.stereotype.Repository;
 
 import com.evms.Ev.managment.System.common.enums.AccountStatus;
 import com.evms.Ev.managment.System.common.enums.VerificationStatus;
 import com.evms.Ev.managment.System.company.entity.EvCompany;
 
+import jakarta.persistence.LockModeType;
+
 @Repository
 public interface EvCompanyRepository extends JpaRepository<EvCompany, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<EvCompany> findLockedByCompanyIdAndStatus(Long accountId, AccountStatus status);
 
     Optional<EvCompany> findByEmail(String email);
 
