@@ -18,6 +18,9 @@ import jakarta.persistence.LockModeType;
 public interface EvCompanyRepository extends JpaRepository<EvCompany, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<EvCompany> findLockedByCompanyId(Long companyId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<EvCompany> findLockedByCompanyIdAndStatus(Long accountId, AccountStatus status);
 
     Optional<EvCompany> findByEmail(String email);
