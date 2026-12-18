@@ -1,0 +1,113 @@
+package com.evms.Ev.managment.System.installation.service;
+
+import java.time.LocalDate;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.evms.Ev.managment.System.common.enums.AccountStatus;
+import com.evms.Ev.managment.System.common.enums.VerificationStatus;
+import com.evms.Ev.managment.System.company.repository.EvCompanyRepository;
+import com.evms.Ev.managment.System.customer.entity.Customer;
+import com.evms.Ev.managment.System.customer.repository.CustomerRepository;
+import com.evms.Ev.managment.System.installation.dto.CreateInstallationRequest;
+import com.evms.Ev.managment.System.installation.dto.InstallationRequestResponse;
+import com.evms.Ev.managment.System.installation.enums.InstallationStatus;
+import com.evms.Ev.managment.System.installation.mapper.InstallationRequestMapper;
+import com.evms.Ev.managment.System.installation.repository.InstallationRequestRepository;
+
+@Service
+@Transactional(readOnly = true)
+public class CustomerInstallationService {
+
+    private final CustomerRepository customers;
+    private final EvCompanyRepository companies;
+    private final InstallationRequestRepository requests;
+
+    public CustomerInstallationService(CustomerRepository customers, EvCompanyRepository companies,
+            InstallationRequestRepository requests) {
+        this.customers = customers;
+        this.companies = companies;
+        this.requests = requests;
+    }
+
+    public record Submission(InstallationRequestResponse request, boolean created) {
+    }
+
+    @Transactional
+    public Submission create(long customerId, CreateInstallationRequest input, String key) {
+        // Serialize this customer's submissions before looking up a potentially new key.
+        var customer = lockActiveCustomer(customerId);
+        if (key != null) {
+            var previous = requests.findByCustomer_CustomerIdAndIdempotencyKey(customerId, key);
+            if (previous.isPresent()) {
+                var existing = previous.get();
+                if (!input.equals(InstallationRequestMapper.originalSubmission(existing))) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "This Idempotency-Key was used for a different installation request.");
+                }
+                return new Submission(InstallationRequestMapper.toResponse(existing), false);
+            }
+        }
+
+        // A retry of a successful request remains valid after its preferred date passes.
+        var date = input.preferredInstallationDate();
+        if (date != null && (date.isBefore(LocalDate.now()) || date.getYear() > 9999)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Choose a preferred installation date from today through 9999-12-31.");
+        }
+
+        var company = companies.findLockedByCompanyId(input.companyId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Company not found."));
+        if (company.getStatus() != AccountStatus.ACTIVE
+                || company.getVerificationStatus() != VerificationStatus.VERIFIED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The selected company is unavailable for installation requests.");
+        }
+
+        var request = InstallationRequestMapper.create(customer, company, input, key);
+        return new Submission(InstallationRequestMapper.toResponse(requests.saveAndFlush(request)), true);
+    }
+
+    public Page<InstallationRequestResponse> list(long customerId, InstallationStatus status, Pageable pageable) {
+        var page = status == null
+                ? requests.findByCustomer_CustomerId(customerId, pageable)
+                : requests.findByCustomer_CustomerIdAndStatus(customerId, status, pageable);
+        return page.map(InstallationRequestMapper::toResponse);
+    }
+
+    public InstallationRequestResponse get(long customerId, long requestId) {
+        return requests.findByRequestIdAndCustomer_CustomerId(requestId, customerId)
+                .map(InstallationRequestMapper::toResponse)
+                .orElseThrow(CustomerInstallationService::requestNotFound);
+    }
+
+    @Transactional
+    public InstallationRequestResponse cancel(long customerId, long requestId, String reason) {
+        lockActiveCustomer(customerId);
+        var request = requests.findLockedByRequestIdAndCustomer_CustomerId(requestId, customerId)
+                .orElseThrow(CustomerInstallationService::requestNotFound);
+        if (request.getStatus() == InstallationStatus.CANCELLED) {
+            return InstallationRequestMapper.toResponse(request);
+        }
+        if (request.getStatus() != InstallationStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only pending requests can be cancelled.");
+        }
+        request.cancel(reason);
+        requests.flush();
+        return InstallationRequestMapper.toResponse(request);
+    }
+
+    private Customer lockActiveCustomer(long customerId) {
+        return customers.findLockedByCustomerIdAndStatus(customerId, AccountStatus.ACTIVE)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
+    }
+
+    private static ResponseStatusException requestNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Installation request not found.");
+    }
+}
