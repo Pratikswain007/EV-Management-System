@@ -99,6 +99,16 @@ public class InstallationRequest extends BaseEntity {
     @Embedded
     private InstallationQuotation quotation;
 
+    @Column(name = "starts_at_utc")
+    private LocalDateTime startsAtUtc;
+
+    @Column(name = "ends_at_utc")
+    private LocalDateTime endsAtUtc;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "technician_id")
+    private InstallationTechnician technician;
+
     public InstallationRequest(Customer customer, EvCompany company, String installationAddress,
             String city, String state, String country, String postalCode, ChargerType chargerType,
             LocalDate preferredInstallationDate, String additionalNotes, String idempotencyKey) {
@@ -113,6 +123,16 @@ public class InstallationRequest extends BaseEntity {
         this.preferredInstallationDate = preferredInstallationDate;
         this.additionalNotes = additionalNotes;
         this.idempotencyKey = idempotencyKey;
+    }
+
+    public void schedule(LocalDateTime start, LocalDateTime end) {
+        startsAtUtc = start;
+        endsAtUtc = end;
+        status = InstallationStatus.SCHEDULED;
+    }
+
+    public void assignTechnician(InstallationTechnician technician) {
+        this.technician = technician;
     }
 
     public void issueQuotation(InstallationQuotation quotation) {

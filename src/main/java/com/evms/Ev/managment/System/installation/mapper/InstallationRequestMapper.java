@@ -5,6 +5,7 @@ import com.evms.Ev.managment.System.customer.entity.Customer;
 import com.evms.Ev.managment.System.installation.dto.CreateInstallationRequest;
 import com.evms.Ev.managment.System.installation.dto.InstallationRequestResponse;
 import com.evms.Ev.managment.System.installation.dto.QuotationResponse;
+import com.evms.Ev.managment.System.installation.dto.ScheduleResponse;
 import com.evms.Ev.managment.System.installation.entity.InstallationRequest;
 
 public final class InstallationRequestMapper {
@@ -34,6 +35,6 @@ public final class InstallationRequestMapper {
                 request.getRejectedAt(), request.getRejectionReason(), request.getCancellationReason(),
                 request.getCancelledAt(),
                 request.getQuotation() == null ? null : QuotationResponse.from(request.getQuotation()),
-                request.getCreatedAt(), request.getUpdatedAt());
+                ScheduleResponse.from(request), request.getCreatedAt(), request.getUpdatedAt());
     }
 }

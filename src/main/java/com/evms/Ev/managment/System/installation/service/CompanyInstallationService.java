@@ -7,9 +7,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.evms.Ev.managment.System.common.enums.AccountStatus;
-import com.evms.Ev.managment.System.common.enums.VerificationStatus;
-import com.evms.Ev.managment.System.company.repository.EvCompanyRepository;
 import com.evms.Ev.managment.System.installation.dto.InstallationRequestResponse;
 import com.evms.Ev.managment.System.installation.dto.QuotationRequest;
 import com.evms.Ev.managment.System.installation.entity.InstallationQuotation;
@@ -22,11 +19,11 @@ import com.evms.Ev.managment.System.installation.repository.InstallationRequestR
 @Transactional(readOnly = true)
 public class CompanyInstallationService {
 
-    private final EvCompanyRepository companies;
+    private final CompanyInstallationAccess access;
     private final InstallationRequestRepository requests;
 
-    public CompanyInstallationService(EvCompanyRepository companies, InstallationRequestRepository requests) {
-        this.companies = companies;
+    public CompanyInstallationService(CompanyInstallationAccess access, InstallationRequestRepository requests) {
+        this.access = access;
         this.requests = requests;
     }
 
@@ -43,13 +40,13 @@ public class CompanyInstallationService {
     public InstallationRequestResponse get(long companyId, long id) {
         return requests.findByRequestIdAndCompany_CompanyId(id, companyId)
                 .map(InstallationRequestMapper::toResponse)
-                .orElseThrow(CompanyInstallationService::notFound);
+                .orElseThrow(CompanyInstallationAccess::notFound);
     }
 
     @Transactional
     public InstallationRequestResponse accept(long companyId, long id) {
-        var request = lockAssignedRequest(companyId, id);
-        if (request.getStatus() != InstallationStatus.ACCEPTED) {
+        var request = access.lockAssignedRequest(companyId, id);
+        if (request.getAcceptedAt() == null) {
             requirePending(request);
             request.accept();
             requests.flush();
@@ -59,7 +56,7 @@ public class CompanyInstallationService {
 
     @Transactional
     public InstallationRequestResponse reject(long companyId, long id, String reason) {
-        var request = lockAssignedRequest(companyId, id);
+        var request = access.lockAssignedRequest(companyId, id);
         if (request.getStatus() != InstallationStatus.REJECTED || !reason.equals(request.getRejectionReason())) {
             requirePending(request);
             request.reject(reason);
@@ -73,8 +70,8 @@ public class CompanyInstallationService {
         if (input.equipmentCost().add(input.labourCost()).signum() <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Equipment or labour must have a positive cost.");
         }
-        var request = lockAssignedRequest(companyId, id);
-        if (request.getStatus() != InstallationStatus.ACCEPTED) {
+        var request = access.lockAssignedRequest(companyId, id);
+        if (request.getAcceptedAt() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Accept the request before issuing a quotation.");
         }
         var proposed = new InstallationQuotation(input.equipmentCost(), input.labourCost(), input.taxAmount());
@@ -87,22 +84,9 @@ public class CompanyInstallationService {
         return InstallationRequestMapper.toResponse(request);
     }
 
-    private InstallationRequest lockAssignedRequest(long companyId, long id) {
-        // Serialize eligibility checks with administrator suspension before locking the request.
-        companies.findLockedByCompanyIdAndStatus(companyId, AccountStatus.ACTIVE)
-                .filter(company -> company.getVerificationStatus() == VerificationStatus.VERIFIED)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
-        return requests.findLockedByRequestIdAndCompany_CompanyId(id, companyId)
-                .orElseThrow(CompanyInstallationService::notFound);
-    }
-
     private static void requirePending(InstallationRequest request) {
         if (request.getStatus() != InstallationStatus.PENDING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only pending requests can be decided.");
         }
-    }
-
-    private static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Installation request not found.");
     }
 }

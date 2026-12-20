@@ -1,0 +1,162 @@
+package com.evms.Ev.managment.System.installation.service;
+
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Locale;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.evms.Ev.managment.System.installation.dto.CreateTechnicianRequest;
+import com.evms.Ev.managment.System.installation.dto.InstallationRequestResponse;
+import com.evms.Ev.managment.System.installation.dto.ScheduleRequest;
+import com.evms.Ev.managment.System.installation.dto.TechnicianResponse;
+import com.evms.Ev.managment.System.installation.entity.InstallationRequest;
+import com.evms.Ev.managment.System.installation.entity.InstallationTechnician;
+import com.evms.Ev.managment.System.installation.enums.InstallationStatus;
+import com.evms.Ev.managment.System.installation.enums.QuotationStatus;
+import com.evms.Ev.managment.System.installation.mapper.InstallationRequestMapper;
+import com.evms.Ev.managment.System.installation.repository.InstallationRequestRepository;
+import com.evms.Ev.managment.System.installation.repository.TechnicianRepository;
+
+@Service
+@Transactional(readOnly = true)
+public class InstallationSchedulingService {
+
+    private final CompanyInstallationAccess access;
+    private final InstallationRequestRepository requests;
+    private final TechnicianRepository technicians;
+
+    public InstallationSchedulingService(CompanyInstallationAccess access,
+            InstallationRequestRepository requests, TechnicianRepository technicians) {
+        this.access = access;
+        this.requests = requests;
+        this.technicians = technicians;
+    }
+
+    public Page<InstallationRequestResponse> calendar(long companyId, OffsetDateTime from, OffsetDateTime to,
+            Pageable pageable) {
+        var start = utc(from);
+        var end = utc(to);
+        validateWindow(start, end);
+        return requests.calendar(companyId, start, end, pageable).map(InstallationRequestMapper::toResponse);
+    }
+
+    @Transactional
+    public InstallationRequestResponse schedule(long companyId, long id, ScheduleRequest input) {
+        var start = utc(input.startsAt());
+        var end = utc(input.endsAt());
+        validateWindow(start, end);
+        var request = access.lockAssignedRequest(companyId, id);
+        if (start.equals(request.getStartsAtUtc()) && end.equals(request.getEndsAtUtc())) {
+            return InstallationRequestMapper.toResponse(request);
+        }
+        if (request.getStatus() == InstallationStatus.SCHEDULED) {
+            requireUpcoming(request);
+        } else if (request.getStatus() != InstallationStatus.ACCEPTED || request.getQuotation() == null
+                || request.getQuotation().getStatus() != QuotationStatus.APPROVED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Scheduling requires an approved quotation.");
+        }
+        if (!start.isAfter(LocalDateTime.now(ZoneOffset.UTC))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a future start time.");
+        }
+        if (request.getTechnician() != null) {
+            requireAvailable(request.getTechnician(), id, start, end);
+        }
+        request.schedule(start, end);
+        requests.flush();
+        return InstallationRequestMapper.toResponse(request);
+    }
+
+    @Transactional
+    public InstallationRequestResponse assign(long companyId, long id, long technicianId) {
+        var request = access.lockAssignedRequest(companyId, id);
+        if (request.getTechnician() != null && request.getTechnician().getTechnicianId() == technicianId) {
+            return InstallationRequestMapper.toResponse(request);
+        }
+        requireUpcoming(request);
+        var technician = findTechnician(companyId, technicianId);
+        requireAvailable(technician, id, request.getStartsAtUtc(), request.getEndsAtUtc());
+        request.assignTechnician(technician);
+        requests.flush();
+        return InstallationRequestMapper.toResponse(request);
+    }
+
+    @Transactional
+    public InstallationRequestResponse unassign(long companyId, long id) {
+        var request = access.lockAssignedRequest(companyId, id);
+        requireUpcoming(request);
+        if (request.getTechnician() != null) {
+            request.assignTechnician(null);
+            requests.flush();
+        }
+        return InstallationRequestMapper.toResponse(request);
+    }
+
+    public Page<TechnicianResponse> roster(long companyId, Pageable pageable) {
+        return technicians.findByCompanyId(companyId, pageable).map(TechnicianResponse::from);
+    }
+
+    @Transactional
+    public TechnicianResponse register(long companyId, CreateTechnicianRequest input) {
+        access.lockVerifiedCompany(companyId);
+        var code = input.employeeCode().toUpperCase(Locale.ROOT);
+        if (technicians.existsByCompanyIdAndEmployeeCode(companyId, code)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Employee code already exists in this company.");
+        }
+        var technician = new InstallationTechnician(companyId, code, input.displayName().strip());
+        return TechnicianResponse.from(technicians.saveAndFlush(technician));
+    }
+
+    @Transactional
+    public TechnicianResponse setActive(long companyId, long technicianId, boolean active) {
+        access.lockVerifiedCompany(companyId);
+        var technician = findTechnician(companyId, technicianId);
+        if (!active && requests.existsByTechnician_TechnicianIdAndEndsAtUtcAfter(
+                technicianId, LocalDateTime.now(ZoneOffset.UTC))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Technician has ongoing or upcoming visits.");
+        }
+        technician.setActive(active);
+        return TechnicianResponse.from(technician);
+    }
+
+    private InstallationTechnician findTechnician(long companyId, long technicianId) {
+        return technicians.findByCompanyIdAndTechnicianId(companyId, technicianId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Technician not found."));
+    }
+
+    private void requireAvailable(InstallationTechnician technician, long requestId,
+            LocalDateTime start, LocalDateTime end) {
+        if (!technician.isActive()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Technician is inactive.");
+        }
+        if (requests.countOverlaps(technician.getTechnicianId(), requestId, start, end) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Technician has an overlapping visit.");
+        }
+    }
+
+    private static void requireUpcoming(InstallationRequest request) {
+        if (request.getStatus() != InstallationStatus.SCHEDULED
+                || !request.getStartsAtUtc().isAfter(LocalDateTime.now(ZoneOffset.UTC))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Changes require an upcoming scheduled visit.");
+        }
+    }
+
+    private static LocalDateTime utc(OffsetDateTime value) {
+        if (value.getYear() < 999 || value.getYear() > 10000 || value.getNano() % 1000 != 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a valid date with microsecond precision.");
+        }
+        return value.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+    }
+
+    private static void validateWindow(LocalDateTime start, LocalDateTime end) {
+        if (!start.isBefore(end) || start.getYear() < 1000 || end.getYear() > 9999) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a valid window with start before end.");
+        }
+    }
+}

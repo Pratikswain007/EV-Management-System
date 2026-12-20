@@ -25,6 +25,7 @@ public record InstallationRequestResponse(
         String cancellationReason,
         LocalDateTime cancelledAt,
         QuotationResponse quotation,
+        ScheduleResponse schedule,
         LocalDateTime createdAt,
         LocalDateTime updatedAt) {
 }
