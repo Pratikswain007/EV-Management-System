@@ -19,8 +19,13 @@ public record InstallationRequestResponse(
         LocalDate preferredInstallationDate,
         String additionalNotes,
         InstallationStatus status,
+        LocalDateTime acceptedAt,
+        LocalDateTime rejectedAt,
+        String rejectionReason,
         String cancellationReason,
         LocalDateTime cancelledAt,
+        QuotationResponse quotation,
+        ScheduleResponse schedule,
         LocalDateTime createdAt,
         LocalDateTime updatedAt) {
 }

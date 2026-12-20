@@ -4,6 +4,8 @@ import com.evms.Ev.managment.System.company.entity.EvCompany;
 import com.evms.Ev.managment.System.customer.entity.Customer;
 import com.evms.Ev.managment.System.installation.dto.CreateInstallationRequest;
 import com.evms.Ev.managment.System.installation.dto.InstallationRequestResponse;
+import com.evms.Ev.managment.System.installation.dto.QuotationResponse;
+import com.evms.Ev.managment.System.installation.dto.ScheduleResponse;
 import com.evms.Ev.managment.System.installation.entity.InstallationRequest;
 
 public final class InstallationRequestMapper {
@@ -29,7 +31,10 @@ public final class InstallationRequestMapper {
         return new InstallationRequestResponse(request.getRequestId(), company.getCompanyId(), company.getCompanyName(),
                 request.getInstallationAddress(), request.getCity(), request.getState(), request.getCountry(),
                 request.getPostalCode(), request.getChargerType(), request.getPreferredInstallationDate(),
-                request.getAdditionalNotes(), request.getStatus(), request.getCancellationReason(),
-                request.getCancelledAt(), request.getCreatedAt(), request.getUpdatedAt());
+                request.getAdditionalNotes(), request.getStatus(), request.getAcceptedAt(),
+                request.getRejectedAt(), request.getRejectionReason(), request.getCancellationReason(),
+                request.getCancelledAt(),
+                request.getQuotation() == null ? null : QuotationResponse.from(request.getQuotation()),
+                ScheduleResponse.from(request), request.getCreatedAt(), request.getUpdatedAt());
     }
 }

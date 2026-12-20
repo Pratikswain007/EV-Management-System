@@ -1,6 +1,7 @@
 package com.evms.Ev.managment.System.installation.service;
 
 import java.time.LocalDate;
+import java.util.Objects;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,7 +17,9 @@ import com.evms.Ev.managment.System.customer.entity.Customer;
 import com.evms.Ev.managment.System.customer.repository.CustomerRepository;
 import com.evms.Ev.managment.System.installation.dto.CreateInstallationRequest;
 import com.evms.Ev.managment.System.installation.dto.InstallationRequestResponse;
+import com.evms.Ev.managment.System.installation.entity.InstallationRequest;
 import com.evms.Ev.managment.System.installation.enums.InstallationStatus;
+import com.evms.Ev.managment.System.installation.enums.QuotationStatus;
 import com.evms.Ev.managment.System.installation.mapper.InstallationRequestMapper;
 import com.evms.Ev.managment.System.installation.repository.InstallationRequestRepository;
 
@@ -88,9 +91,7 @@ public class CustomerInstallationService {
 
     @Transactional
     public InstallationRequestResponse cancel(long customerId, long requestId, String reason) {
-        lockActiveCustomer(customerId);
-        var request = requests.findLockedByRequestIdAndCustomer_CustomerId(requestId, customerId)
-                .orElseThrow(CustomerInstallationService::requestNotFound);
+        var request = lockOwnedRequest(customerId, requestId);
         if (request.getStatus() == InstallationStatus.CANCELLED) {
             return InstallationRequestMapper.toResponse(request);
         }
@@ -100,6 +101,44 @@ public class CustomerInstallationService {
         request.cancel(reason);
         requests.flush();
         return InstallationRequestMapper.toResponse(request);
+    }
+
+    @Transactional
+    public InstallationRequestResponse approveQuotation(long customerId, long requestId) {
+        return decideQuotation(customerId, requestId, QuotationStatus.APPROVED, null);
+    }
+
+    @Transactional
+    public InstallationRequestResponse rejectQuotation(long customerId, long requestId, String reason) {
+        return decideQuotation(customerId, requestId, QuotationStatus.REJECTED, reason);
+    }
+
+    private InstallationRequestResponse decideQuotation(long customerId, long requestId,
+            QuotationStatus decision, String reason) {
+        var request = lockOwnedRequest(customerId, requestId);
+        var quote = request.getQuotation();
+        if (quote == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This request has no quotation.");
+        }
+        if (quote.getStatus() == decision && Objects.equals(quote.getRejectionReason(), reason)) {
+            return InstallationRequestMapper.toResponse(request);
+        }
+        if (quote.getStatus() != QuotationStatus.ISSUED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This quotation has already been decided.");
+        }
+        if (decision == QuotationStatus.APPROVED) {
+            quote.approve();
+        } else {
+            quote.reject(reason);
+        }
+        requests.flush();
+        return InstallationRequestMapper.toResponse(request);
+    }
+
+    private InstallationRequest lockOwnedRequest(long customerId, long requestId) {
+        lockActiveCustomer(customerId);
+        return requests.findLockedByRequestIdAndCustomer_CustomerId(requestId, customerId)
+                .orElseThrow(CustomerInstallationService::requestNotFound);
     }
 
     private Customer lockActiveCustomer(long customerId) {
