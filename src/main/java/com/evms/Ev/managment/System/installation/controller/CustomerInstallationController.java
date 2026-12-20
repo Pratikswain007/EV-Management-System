@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.evms.Ev.managment.System.installation.dto.CancelInstallationRequest;
 import com.evms.Ev.managment.System.installation.dto.CreateInstallationRequest;
 import com.evms.Ev.managment.System.installation.dto.InstallationRequestResponse;
+import com.evms.Ev.managment.System.installation.dto.RejectionRequest;
 import com.evms.Ev.managment.System.installation.enums.InstallationStatus;
 import com.evms.Ev.managment.System.installation.service.CustomerInstallationService;
 
@@ -78,6 +79,18 @@ public class CustomerInstallationController {
     public InstallationRequestResponse cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
             @Valid @RequestBody CancelInstallationRequest input) {
         return installations.cancel(customerId(jwt), id, input.cancellationReason());
+    }
+
+    @PatchMapping("/{id}/quotation/approve")
+    public InstallationRequestResponse approveQuotation(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable @Positive long id) {
+        return installations.approveQuotation(customerId(jwt), id);
+    }
+
+    @PatchMapping("/{id}/quotation/reject")
+    public InstallationRequestResponse rejectQuotation(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable @Positive long id, @Valid @RequestBody RejectionRequest input) {
+        return installations.rejectQuotation(customerId(jwt), id, input.rejectionReason());
     }
 
     private long customerId(Jwt jwt) {

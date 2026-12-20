@@ -11,9 +11,10 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.evms.Ev.managment.System.installation.controller.CompanyInstallationController;
 import com.evms.Ev.managment.System.installation.controller.CustomerInstallationController;
 
-@RestControllerAdvice(assignableTypes = CustomerInstallationController.class)
+@RestControllerAdvice(assignableTypes = {CustomerInstallationController.class, CompanyInstallationController.class})
 class InstallationExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -13,6 +13,7 @@ import com.evms.Ev.managment.System.installation.enums.ChargerType;
 import com.evms.Ev.managment.System.installation.enums.InstallationStatus;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -77,6 +78,15 @@ public class InstallationRequest extends BaseEntity {
     @Column(nullable = false, length = 30)
     private InstallationStatus status = InstallationStatus.PENDING;
 
+    @Column(name = "accepted_at")
+    private LocalDateTime acceptedAt;
+
+    @Column(name = "rejected_at")
+    private LocalDateTime rejectedAt;
+
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
     @Column(name = "cancellation_reason", length = 500)
     private String cancellationReason;
 
@@ -85,6 +95,9 @@ public class InstallationRequest extends BaseEntity {
 
     @Column(name = "idempotency_key", length = 128)
     private String idempotencyKey;
+
+    @Embedded
+    private InstallationQuotation quotation;
 
     public InstallationRequest(Customer customer, EvCompany company, String installationAddress,
             String city, String state, String country, String postalCode, ChargerType chargerType,
@@ -100,6 +113,21 @@ public class InstallationRequest extends BaseEntity {
         this.preferredInstallationDate = preferredInstallationDate;
         this.additionalNotes = additionalNotes;
         this.idempotencyKey = idempotencyKey;
+    }
+
+    public void issueQuotation(InstallationQuotation quotation) {
+        this.quotation = quotation;
+    }
+
+    public void accept() {
+        status = InstallationStatus.ACCEPTED;
+        acceptedAt = LocalDateTime.now();
+    }
+
+    public void reject(String reason) {
+        status = InstallationStatus.REJECTED;
+        rejectedAt = LocalDateTime.now();
+        rejectionReason = reason;
     }
 
     public void cancel(String reason) {

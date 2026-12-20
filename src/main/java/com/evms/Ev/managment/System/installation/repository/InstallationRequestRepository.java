@@ -16,6 +16,19 @@ import jakarta.persistence.LockModeType;
 public interface InstallationRequestRepository extends JpaRepository<InstallationRequest, Long> {
 
     @EntityGraph(attributePaths = "company")
+    Page<InstallationRequest> findByCompany_CompanyId(Long companyId, Pageable pageable);
+
+    @EntityGraph(attributePaths = "company")
+    Page<InstallationRequest> findByCompany_CompanyIdAndStatus(
+            Long companyId, InstallationStatus status, Pageable pageable);
+
+    @EntityGraph(attributePaths = "company")
+    Optional<InstallationRequest> findByRequestIdAndCompany_CompanyId(Long requestId, Long companyId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<InstallationRequest> findLockedByRequestIdAndCompany_CompanyId(Long requestId, Long companyId);
+
+    @EntityGraph(attributePaths = "company")
     Page<InstallationRequest> findByCustomer_CustomerId(Long customerId, Pageable pageable);
 
     @EntityGraph(attributePaths = "company")
