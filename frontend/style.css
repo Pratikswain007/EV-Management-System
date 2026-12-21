@@ -1,0 +1,171 @@
+body {
+  font-family: "Manrope Variable", sans-serif;
+  color: #122f30;
+  background: #f6faf9;
+}
+.auth {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100dvh;
+  background: white;
+}
+.scene {
+  padding: 6vh 5vw 31vw;
+  color: white;
+  background: #073936 url("./drive.svg") center bottom/100% auto no-repeat;
+}
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 24px;
+  font-weight: 850;
+  letter-spacing: -1px;
+}
+.logo svg {
+  background: #a9fbc5;
+  color: #073936;
+  padding: 7px;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+}
+.pitch {
+  font-size: clamp(38px, 4.3vw, 88px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+  margin-top: 9vh;
+}
+.pitch span {
+  color: #a9fbc5;
+}
+.pitch p {
+  font-size: clamp(16px, 1.3vw, 23px);
+  color: #d1e5df;
+  line-height: 1.6;
+  letter-spacing: 0;
+  font-weight: 450;
+  max-width: 24em;
+  margin-top: 22px;
+}
+.entry {
+  display: grid;
+  place-items: center;
+  padding: 44px 6vw;
+}
+.entry form {
+  width: min(100%, 410px);
+}
+small {
+  color: #08765a;
+  letter-spacing: 0.16em;
+  font-size: 12px;
+  font-weight: 850;
+}
+h1 {
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  margin: 10px 0;
+}
+p {
+  color: #627172;
+}
+label {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 21px;
+}
+.form-control,
+.form-select {
+  min-height: 50px;
+  margin-top: 8px;
+  border-radius: 10px;
+  border-color: #cedbd8;
+}
+.form-control:focus,
+.form-select:focus {
+  border-color: #168163;
+  box-shadow: 0 0 0 3px #14826420;
+}
+.field {
+  display: block;
+  position: relative;
+}
+.field input {
+  padding-inline: 45px;
+}
+.field > svg,
+.field button {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #708682;
+}
+.field svg {
+  width: 19px;
+  left: 15px;
+}
+.field button {
+  right: 8px;
+  background: none;
+  border: none;
+}
+.btn {
+  font-weight: 700;
+}
+.btn-success {
+  background: #087559;
+  border-color: #087559;
+  border-radius: 10px;
+  padding: 13px 20px;
+}
+.btn-success svg {
+  margin-left: 8px;
+}
+a {
+  color: #087559;
+  font-weight: 750;
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+.portal {
+  max-width: 740px;
+  margin: auto;
+}
+.panel {
+  padding: 24px;
+  background: white;
+  border: 1px solid #dae7e4;
+  border-radius: 16px;
+  margin-top: 20px;
+  overflow-wrap: anywhere;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+@media (max-width: 800px) {
+  .auth,
+  .pair {
+    display: block;
+  }
+  .scene {
+    padding: 20px 6vw;
+    background-size: auto 100%;
+    background-position: right bottom;
+  }
+  .pitch {
+    display: none;
+  }
+  .entry {
+    padding-top: 10vh;
+  }
+  h1 {
+    font-size: 34px;
+  }
+}
