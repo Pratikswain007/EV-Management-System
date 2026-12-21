@@ -1,0 +1,185 @@
+import React, { useEffect, useState } from "react";
+import Actions from "./Actions";
+const fields = [
+  ["phoneNumber", "Phone", 20],
+  ["contactPersonName", "Contact person", 150],
+  ["website", "Website", 255],
+  ["address", "Address", 500],
+  ["city", "City"],
+  ["state", "State"],
+  ["country", "Country"],
+  ["postalCode", "Postal code", 20],
+  ["description", "Description", 16000],
+];
+export default function Company({ route, api }) {
+  const profile = route === "#company-profile";
+  const [me, setMe] = useState(null),
+    [list, setList] = useState(null),
+    [page, setPage] = useState(0),
+    [version, setVersion] = useState(0),
+    [error, setError] = useState(""),
+    [saving, save] = useState(false),
+    [saved, notify] = useState(false);
+  function refresh() {
+    setVersion((v) => v + 1);
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    setError("");
+    setList(null);
+    async function load() {
+      try {
+        const user = await api("me", options);
+        if (options.signal.aborted) return;
+        setMe(user);
+        if (!profile && user.verificationStatus === "VERIFIED") {
+          const result = await api(
+            "installation-requests?page=" + page + "&size=10",
+            options,
+          );
+          if (!options.signal.aborted) setList(result);
+        }
+      } catch (e) {
+        if (!options.signal.aborted) setError(e.message);
+      }
+    }
+    load();
+    return () => controller.abort();
+  }, [api, page, version, profile]);
+  async function update(e) {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.currentTarget));
+    save(true);
+    setError("");
+    notify(false);
+    try {
+      setMe(await api("me", { method: "PUT", body }));
+      notify(true);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      save(false);
+    }
+  }
+  return (
+    <main className="portal">
+      <small>
+        {me?.companyName} · {me?.verificationStatus}
+      </small>
+      <h1>{profile ? "Company profile" : "Installation requests"}</h1>
+      {error && (
+        <div className="alert alert-danger" role="alert">
+          {error}{" "}
+          {(!me || !profile) && (
+            <button className="btn" onClick={refresh}>
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+      {!me && !error && <p>Loading profile…</p>}
+      {me &&
+        (profile ? (
+          <form
+            className="panel"
+            onSubmit={update}
+            onChange={() => notify(false)}
+          >
+            <p>{me.email}</p>
+            <div className="row g-3">
+              {fields.map(([name, label, max = 100]) => {
+                const Field = name === "description" ? "textarea" : "input";
+                return (
+                  <label className="col-md-6" key={name}>
+                    {label}
+                    <Field
+                      className="form-control"
+                      name={name}
+                      defaultValue={me[name] ?? ""}
+                      required={name === "phoneNumber"}
+                      maxLength={max}
+                    />
+                  </label>
+                );
+              })}
+            </div>
+            <button disabled={saving} className="btn btn-success mt-3">
+              Save profile
+            </button>
+            {saved && <p role="status">Profile saved.</p>}
+          </form>
+        ) : (
+          <>
+            <button className="btn btn-outline-success" onClick={refresh}>
+              Refresh
+            </button>
+            {me.verificationStatus !== "VERIFIED" ? (
+              <p className="panel">
+                Company verification is required to manage requests.{" "}
+                <a href="#company-profile">Review your profile</a>
+              </p>
+            ) : (
+              !list && !error && <p>Loading requests…</p>
+            )}
+            {list && (
+              <>
+                <p className="mt-3">{list.page.totalElements} requests</p>
+                {list.content.map((item) => (
+                  <article className="panel" key={item.requestId}>
+                    <small>{item.status}</small>
+                    <h2 className="h5 fw-bold">
+                      #{item.requestId} · {item.chargerType} charger
+                    </h2>
+                    <p>
+                      {[
+                        item.installationAddress,
+                        item.city,
+                        item.state,
+                        item.postalCode,
+                        item.country,
+                      ].join(", ")}
+                    </p>
+                    <p>{item.additionalNotes}</p>
+                    {item.quotation && (
+                      <strong>
+                        {item.quotation.currency} {item.quotation.total} ·{" "}
+                        {item.quotation.status}
+                      </strong>
+                    )}
+                    {item.schedule && (
+                      <p>
+                        Visit ·{" "}
+                        {new Date(item.schedule.startsAt).toLocaleString()} –{" "}
+                        {new Date(item.schedule.endsAt).toLocaleString()}
+                      </p>
+                    )}
+                    <Actions company item={item} api={api} refresh={refresh} />
+                  </article>
+                ))}
+                {(page > 0 || list.page.totalPages > 1) && (
+                  <nav className="mt-3">
+                    <button
+                      className="btn"
+                      disabled={!page}
+                      onClick={() => setPage(page - 1)}
+                    >
+                      Previous
+                    </button>
+                    {page + 1} / {list.page.totalPages}
+                    <button
+                      className="btn"
+                      disabled={page + 1 >= list.page.totalPages}
+                      onClick={() => setPage(page + 1)}
+                    >
+                      Next
+                    </button>
+                  </nav>
+                )}
+              </>
+            )}
+          </>
+        ))}
+    </main>
+  );
+}

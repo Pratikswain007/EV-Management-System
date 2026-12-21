@@ -1,3 +1,4 @@
+import Actions from "./Actions";
 import React, { useState, useEffect, useRef } from "react";
 
 function Field({ name, title, maxLength = 100, ...props }) {
@@ -205,6 +206,11 @@ export default function Portal({ route, api }) {
                   {item.quotation.status}
                 </div>
               )}
+              <Actions
+                item={item}
+                api={api}
+                refresh={() => reload((n) => n + 1)}
+              />
               {item.schedule && (
                 <div>
                   Installation ·{" "}

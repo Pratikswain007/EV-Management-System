@@ -1,16 +1,19 @@
 import axios from "axios";
 
-const client = axios.create({ baseURL: "/api/customers/" });
+const client = axios.create({ baseURL: "/api/" });
 
-export async function request(path, { body, token, key, signal } = {}) {
+export async function request(
+  path,
+  { body, token, key, signal, company = false, method } = {},
+) {
   const headers = {};
   if (token) headers.Authorization = "Bearer " + token;
   if (key) headers["Idempotency-Key"] = key;
   try {
     const { data } = await client.request({
-      url: path,
+      url: (company ? "companies/" : "customers/") + path,
       headers,
-      method: body ? "POST" : "GET",
+      method: method ?? (body ? "POST" : "GET"),
       data: body,
       signal,
     });
@@ -31,7 +34,7 @@ export async function request(path, { body, token, key, signal } = {}) {
       new Error(
         status >= 500
           ? "The service is unavailable. Try again shortly."
-          : data?.detail || fallback,
+          : data?.detail || data?.message || fallback,
       ),
       { status },
     );
