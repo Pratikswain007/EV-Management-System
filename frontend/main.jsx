@@ -16,6 +16,7 @@ import { request } from "./api";
 import Portal from "./Portal";
 
 import Company from "./Company";
+import Admin from "./Admin";
 function Logo() {
   return (
     <strong className="logo">
@@ -25,7 +26,7 @@ function Logo() {
   );
 }
 
-function Auth({ company, register, login, message }) {
+function Auth({ company, admin, register, login, message }) {
   const [visible, show] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -36,7 +37,7 @@ function Auth({ company, register, login, message }) {
     try {
       const data = await request(register ? "register" : "login", {
         body,
-        company,
+        role: admin ? "admin" : company ? "company" : "customer",
       });
       if (register)
         location.hash = company ? "company-registered" : "registered";
@@ -53,11 +54,13 @@ function Auth({ company, register, login, message }) {
       <section className="scene">
         <Logo />
         <div className="pitch">
-          {company ? "Manage installations," : "Home charging,"}
+          {admin ? "Manage accounts," : company ? "Manage installations," : "Home charging,"}
           <br />
-          <span>{company ? "from one place." : "made simple."}</span>
+          <span>{admin ? "from one place." : company ? "from one place." : "made simple."}</span>
           <p>
-            {company
+            {admin
+              ? "Review customers, companies and verification status."
+              : company
               ? "Review requests, issue quotes and plan visits."
               : "Find a verified installer and track your EV charger installation from start to finish."}
           </p>
@@ -65,7 +68,7 @@ function Auth({ company, register, login, message }) {
       </section>
       <section className="entry">
         <form onSubmit={submit}>
-          <small>{company ? "COMPANY" : "CUSTOMER"} PORTAL</small>
+          <small>{admin ? "ADMIN" : company ? "COMPANY" : "CUSTOMER"} PORTAL</small>
           <h1>{register ? "Create account" : "Welcome back"}</h1>
           <p>
             {register
@@ -150,20 +153,17 @@ function Auth({ company, register, login, message }) {
             {busy ? "Please wait…" : register ? "Create account" : "Sign in"}{" "}
             <ArrowRight size={19} />
           </button>
-          <p className="text-center mt-4">
-            {register ? "Already have an account?" : "New to EVMS?"}{" "}
-            <a
-              href={
-                (company ? "#company-" : "#") +
-                (register ? "login" : "register")
-              }
-            >
-              {register ? "Sign in" : "Create an account"}
-            </a>
-          </p>
+          {!admin && (
+            <p className="text-center mt-4">
+              {register ? "Already have an account?" : "New to EVMS?"}{" "}
+              <a href={(company ? "#company-" : "#") + (register ? "login" : "register")}>
+                {register ? "Sign in" : "Create an account"}
+              </a>
+            </p>
+          )}
           <p className="text-center">
-            <a href={company ? "#login" : "#company-login"}>
-              {company ? "Customer" : "Company"} sign in
+            <a href={admin ? "#login" : company ? "#login" : "#company-login"}>
+              {admin ? "Customer" : company ? "Customer" : "Company"} sign in
             </a>
           </p>
         </form>
@@ -180,31 +180,34 @@ function App() {
     return () => window.removeEventListener("hashchange", change);
   }, []);
   const company = route.startsWith("#company");
-  const storage = company ? "evms-company-token" : "evms-token";
+  const admin = route.startsWith("#admin");
+  const role = admin ? "admin" : company ? "company" : "customer";
+  const storage = `evms-${role}-token`;
   return (
-    <Session key={storage} storage={storage} company={company} route={route} />
+    <Session key={storage} storage={storage} role={role} route={route} />
   );
 }
-function Session({ storage, company, route }) {
-  const PortalView = company ? Company : Portal;
+function Session({ storage, role, route }) {
+  const PortalView = role === "admin" ? Admin : role === "company" ? Company : Portal;
   const [token, setToken] = useState(() => sessionStorage.getItem(storage));
 
   function login(value) {
     sessionStorage.setItem(storage, value);
     setToken(value);
-    location.hash = company ? "company-requests" : "requests";
+    location.hash = role === "admin" ? "admin-companies" : role === "company" ? "company-requests" : "requests";
   }
   function logout(expired = false) {
     if (sessionStorage.getItem(storage) !== token) return;
     sessionStorage.removeItem(storage);
     setToken(null);
     location.hash =
-      (company ? "company-" : "") + (expired ? "expired" : "login");
+      (role === "admin" ? "admin-" : role === "company" ? "company-" : "") + (expired ? "expired" : "login");
   }
   if (!token)
     return (
       <Auth
-        company={company}
+        company={role === "company"}
+        admin={role === "admin"}
         key={route}
         register={route.endsWith("register")}
         login={login}
@@ -221,7 +224,9 @@ function Session({ storage, company, route }) {
     <div className="container py-4">
       <header className="d-flex gap-3 flex-wrap align-items-center mb-5">
         <Logo />
-        {company ? (
+        {role === "admin" ? (
+          <><a href="#admin-companies">Companies</a><a href="#admin-customers">Customers</a><a href="#admin-profile">Admin profile</a></>
+        ) : role === "company" ? (
           <>
             <a href="#company-requests">Requests</a>
             <a href="#company-profile">Company profile</a>
@@ -241,7 +246,7 @@ function Session({ storage, company, route }) {
         route={route}
         api={async (path, options) => {
           try {
-            return await request(path, { ...options, token, company });
+            return await request(path, { ...options, token, role });
           } catch (e) {
             if (e.status === 401) logout(true);
             throw e;

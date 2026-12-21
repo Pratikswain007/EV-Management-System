@@ -4,14 +4,14 @@ const client = axios.create({ baseURL: "/api/" });
 
 export async function request(
   path,
-  { body, token, key, signal, company = false, method } = {},
+  { body, token, key, signal, role = "customer", method } = {},
 ) {
   const headers = {};
   if (token) headers.Authorization = "Bearer " + token;
   if (key) headers["Idempotency-Key"] = key;
   try {
     const { data } = await client.request({
-      url: (company ? "companies/" : "customers/") + path,
+      url: (role === "admin" ? "admins/" : role === "company" ? "companies/" : "customers/") + path,
       headers,
       method: method ?? (body ? "POST" : "GET"),
       data: body,
