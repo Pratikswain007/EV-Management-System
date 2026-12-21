@@ -35,7 +35,14 @@ export default function Admin({ route, api }) {
         const params = new URLSearchParams({ page, size: 10 });
         if (status) params.set("status", status);
         if (section === "companies" && verificationStatus) params.set("verificationStatus", verificationStatus);
-        setData(await api(`${section}?${params}`, options));
+        const result = await api(`${section}?${params}`, options);
+        if (controller.signal.aborted) return;
+        const lastPage = Math.max(0, result.page.totalPages - 1);
+        if (page > lastPage) {
+          setPage(lastPage);
+          return;
+        }
+        setData(result);
       } catch (e) {
         if (!controller.signal.aborted) setError(e.message);
       }
@@ -79,7 +86,9 @@ export default function Admin({ route, api }) {
           <div className="d-flex justify-content-between gap-3"><div><h2 className="h5 fw-bold">{section === "companies" ? item.companyName : item.firstName + (item.lastName ? ` ${item.lastName}` : "")}</h2><p className="mb-1">{item.email} · {item.phoneNumber}</p></div><span className="badge text-bg-light">{item.status}</span></div>
           {section === "companies" ? <><p>{item.city}, {item.state} · Verification: <strong>{item.verificationStatus}</strong></p><p>{item.description}</p><div className="d-flex gap-2 flex-wrap">
             {item.verificationStatus === "PENDING" && <><button className="btn btn-success" onClick={() => action(`companies/${item.companyId}/verify`)}>Verify</button><button className="btn btn-outline-danger" onClick={() => action(`companies/${item.companyId}/reject`)}>Reject</button></>}
-            {item.status === "ACTIVE" && <button className="btn btn-outline-warning" onClick={() => action(`companies/${item.companyId}/suspend`)}>Suspend</button>}
+            {item.status === "ACTIVE" && item.verificationStatus === "VERIFIED" && (
+              <button className="btn btn-outline-warning" onClick={() => action(`companies/${item.companyId}/suspend`)}>Suspend</button>
+            )}
           </div></> : <div className="d-flex gap-2">{item.status === "ACTIVE" ? <button className="btn btn-outline-warning" onClick={() => action(`customers/${item.customerId}/suspend`)}>Suspend account</button> : <button className="btn btn-outline-success" onClick={() => action(`customers/${item.customerId}/activate`)}>Activate account</button>}</div>}
         </article>)}
         {data && <Pager page={page} setPage={setPage} totalPages={data.page?.totalPages} />}
