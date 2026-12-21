@@ -15,6 +15,7 @@ import "./style.css";
 import { request } from "./api";
 import Portal from "./Portal";
 
+import Company from "./Company";
 function Logo() {
   return (
     <strong className="logo">
@@ -24,7 +25,7 @@ function Logo() {
   );
 }
 
-function Auth({ register, login, message }) {
+function Auth({ company, register, login, message }) {
   const [visible, show] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -33,8 +34,12 @@ function Auth({ register, login, message }) {
     const body = Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true);
     try {
-      const data = await request(register ? "register" : "login", { body });
-      if (register) location.hash = "registered";
+      const data = await request(register ? "register" : "login", {
+        body,
+        company,
+      });
+      if (register)
+        location.hash = company ? "company-registered" : "registered";
       else if (data.accessToken) login(data.accessToken);
       else throw new Error("Sign-in failed. Please try again.");
     } catch (e) {
@@ -48,18 +53,19 @@ function Auth({ register, login, message }) {
       <section className="scene">
         <Logo />
         <div className="pitch">
-          Home charging,
+          {company ? "Manage installations," : "Home charging,"}
           <br />
-          <span>made simple.</span>
+          <span>{company ? "from one place." : "made simple."}</span>
           <p>
-            Find a verified installer and track your EV charger installation
-            from start to finish.
+            {company
+              ? "Review requests, issue quotes and plan visits."
+              : "Find a verified installer and track your EV charger installation from start to finish."}
           </p>
         </div>
       </section>
       <section className="entry">
         <form onSubmit={submit}>
-          <small>CUSTOMER PORTAL</small>
+          <small>{company ? "COMPANY" : "CUSTOMER"} PORTAL</small>
           <h1>{register ? "Create account" : "Welcome back"}</h1>
           <p>
             {register
@@ -74,13 +80,13 @@ function Auth({ register, login, message }) {
           {register && (
             <>
               <label>
-                First name
+                {company ? "Company name" : "First name"}
                 <input
                   className="form-control"
                   required
-                  name="firstName"
-                  maxLength="100"
-                  autoComplete="given-name"
+                  name={company ? "companyName" : "firstName"}
+                  maxLength={company ? 200 : 100}
+                  autoComplete={company ? "organization" : "given-name"}
                 />
               </label>
               <label>
@@ -146,8 +152,18 @@ function Auth({ register, login, message }) {
           </button>
           <p className="text-center mt-4">
             {register ? "Already have an account?" : "New to EVMS?"}{" "}
-            <a href={register ? "#login" : "#register"}>
+            <a
+              href={
+                (company ? "#company-" : "#") +
+                (register ? "login" : "register")
+              }
+            >
               {register ? "Sign in" : "Create an account"}
+            </a>
+          </p>
+          <p className="text-center">
+            <a href={company ? "#login" : "#company-login"}>
+              {company ? "Customer" : "Company"} sign in
             </a>
           </p>
         </form>
@@ -158,35 +174,44 @@ function Auth({ register, login, message }) {
 
 function App() {
   const [route, setRoute] = useState(location.hash);
-  const [token, setToken] = useState(() =>
-    sessionStorage.getItem("evms-token"),
-  );
   useEffect(() => {
     const change = () => setRoute(location.hash);
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
+  const company = route.startsWith("#company");
+  const storage = company ? "evms-company-token" : "evms-token";
+  return (
+    <Session key={storage} storage={storage} company={company} route={route} />
+  );
+}
+function Session({ storage, company, route }) {
+  const PortalView = company ? Company : Portal;
+  const [token, setToken] = useState(() => sessionStorage.getItem(storage));
+
   function login(value) {
-    sessionStorage.setItem("evms-token", value);
+    sessionStorage.setItem(storage, value);
     setToken(value);
-    location.hash = "requests";
+    location.hash = company ? "company-requests" : "requests";
   }
   function logout(expired = false) {
-    if (sessionStorage.getItem("evms-token") !== token) return;
-    sessionStorage.removeItem("evms-token");
+    if (sessionStorage.getItem(storage) !== token) return;
+    sessionStorage.removeItem(storage);
     setToken(null);
-    location.hash = expired ? "expired" : "login";
+    location.hash =
+      (company ? "company-" : "") + (expired ? "expired" : "login");
   }
   if (!token)
     return (
       <Auth
+        company={company}
         key={route}
-        register={route === "#register"}
+        register={route.endsWith("register")}
         login={login}
         message={
-          route === "#registered"
+          route.endsWith("registered")
             ? "Account created. Sign in to continue."
-            : route === "#expired"
+            : route.endsWith("expired")
               ? "Session expired. Please sign in again."
               : ""
         }
@@ -196,18 +221,27 @@ function App() {
     <div className="container py-4">
       <header className="d-flex gap-3 flex-wrap align-items-center mb-5">
         <Logo />
-        <a href="#requests">My requests</a>
-        <a href="#installers">Find installers</a>
+        {company ? (
+          <>
+            <a href="#company-requests">Requests</a>
+            <a href="#company-profile">Company profile</a>
+          </>
+        ) : (
+          <>
+            <a href="#requests">My requests</a>
+            <a href="#installers">Find installers</a>
+          </>
+        )}
         <button className="btn ms-auto" onClick={() => logout()}>
           <LogOut size={18} /> Sign out
         </button>
       </header>
-      <Portal
+      <PortalView
         key={route}
         route={route}
         api={async (path, options) => {
           try {
-            return await request(path, { ...options, token });
+            return await request(path, { ...options, token, company });
           } catch (e) {
             if (e.status === 401) logout(true);
             throw e;
