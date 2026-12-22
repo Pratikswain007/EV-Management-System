@@ -105,6 +105,12 @@ public class InstallationRequest extends BaseEntity {
     @Column(name = "ends_at_utc")
     private LocalDateTime endsAtUtc;
 
+    @Column(name = "started_at_utc")
+    private LocalDateTime startedAtUtc;
+
+    @Column(name = "completed_at_utc")
+    private LocalDateTime completedAtUtc;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "technician_id")
     private InstallationTechnician technician;
@@ -133,6 +139,16 @@ public class InstallationRequest extends BaseEntity {
 
     public void assignTechnician(InstallationTechnician technician) {
         this.technician = technician;
+    }
+
+    public void start(LocalDateTime nowUtc) {
+        status = InstallationStatus.IN_PROGRESS;
+        startedAtUtc = nowUtc;
+    }
+
+    public void complete(LocalDateTime nowUtc) {
+        status = InstallationStatus.COMPLETED;
+        completedAtUtc = nowUtc;
     }
 
     public void issueQuotation(InstallationQuotation quotation) {

@@ -29,11 +29,20 @@ public interface InstallationRequestRepository extends JpaRepository<Installatio
     @Query("""
             select count(r) from InstallationRequest r
             where r.technician.technicianId = :technicianId and r.requestId <> :requestId
+              and r.completedAtUtc is null
               and r.startsAtUtc < :windowEnd and r.endsAtUtc > :windowStart
             """)
     long countOverlaps(long technicianId, long requestId, LocalDateTime windowStart, LocalDateTime windowEnd);
 
-    boolean existsByTechnician_TechnicianIdAndEndsAtUtcAfter(long technicianId, LocalDateTime now);
+    boolean existsByTechnician_TechnicianIdAndStatus(long technicianId, InstallationStatus status);
+
+    @Query("""
+            select count(r) from InstallationRequest r
+            where r.technician.technicianId = :technicianId
+              and r.completedAtUtc is null
+              and (r.startedAtUtc is not null or r.endsAtUtc > :now)
+            """)
+    long countOpenVisits(long technicianId, LocalDateTime now);
 
     @EntityGraph(attributePaths = {"company", "technician"})
     Page<InstallationRequest> findByCompany_CompanyId(Long companyId, Pageable pageable);
