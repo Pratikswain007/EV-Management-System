@@ -215,6 +215,9 @@ export default function Portal({ route, api }) {
                 <div>
                   Installation ·{" "}
                   {new Date(item.schedule.startsAt).toLocaleString()}
+                  {item.schedule.technicianName && (
+                    <div>Technician · {item.schedule.technicianName}</div>
+                  )}
                 </div>
               )}
             </>

@@ -1,3 +1,4 @@
+import { PasswordForm } from "./Account";
 import React, { useEffect, useState } from "react";
 
 function Pager({ page, setPage, totalPages }) {
@@ -70,6 +71,8 @@ export default function Admin({ route, api }) {
     <main className="portal">
       {error && <div className="alert alert-danger" role="alert">{error} <button className="btn" onClick={() => reload((value) => value + 1)}>Retry</button></div>}
       {section === "profile" && profile && <section className="panel"><small>ADMIN PROFILE</small><h1>{profile.fullName}</h1><p>{profile.email}</p><p>{profile.phoneNumber}</p><p>Account status: <strong>{profile.status}</strong></p></section>}
+      {section === "profile" && !profile && !error && <p role="status">Loading profile…</p>}
+      {section === "profile" && profile && <PasswordForm api={api} email={profile.email} />}
       {section !== "profile" && <>
         <div className="d-flex flex-wrap gap-3 align-items-center mb-4">
           <div><small>ADMIN PORTAL</small><h1>{section === "companies" ? "Company accounts" : "Customer accounts"}</h1></div>

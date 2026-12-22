@@ -1,3 +1,5 @@
+import { PasswordForm } from "./Account";
+import { Calendar, Technicians } from "./Scheduling";
 import React, { useEffect, useState } from "react";
 import Actions from "./Actions";
 const fields = [
@@ -13,6 +15,8 @@ const fields = [
 ];
 export default function Company({ route, api }) {
   const profile = route === "#company-profile";
+  const scheduleView =
+    route === "#company-calendar" || route === "#company-technicians";
   const [me, setMe] = useState(null),
     [list, setList] = useState(null),
     [page, setPage] = useState(0),
@@ -33,7 +37,11 @@ export default function Company({ route, api }) {
         const user = await api("me", options);
         if (options.signal.aborted) return;
         setMe(user);
-        if (!profile && user.verificationStatus === "VERIFIED") {
+        if (
+          !profile &&
+          !scheduleView &&
+          user.verificationStatus === "VERIFIED"
+        ) {
           const result = await api(
             "installation-requests?page=" + page + "&size=10",
             options,
@@ -46,7 +54,7 @@ export default function Company({ route, api }) {
     }
     load();
     return () => controller.abort();
-  }, [api, page, version, profile]);
+  }, [api, page, version, profile, scheduleView]);
   async function update(e) {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.currentTarget));
@@ -67,7 +75,15 @@ export default function Company({ route, api }) {
       <small>
         {me?.companyName} · {me?.verificationStatus}
       </small>
-      <h1>{profile ? "Company profile" : "Installation requests"}</h1>
+      <h1>
+        {profile
+          ? "Company profile"
+          : scheduleView
+            ? route === "#company-calendar"
+              ? "Installation calendar"
+              : "Technicians"
+            : "Installation requests"}
+      </h1>
       {error && (
         <div className="alert alert-danger" role="alert">
           {error}{" "}
@@ -80,35 +96,46 @@ export default function Company({ route, api }) {
       )}
       {!me && !error && <p>Loading profile…</p>}
       {me &&
-        (profile ? (
-          <form
-            className="panel"
-            onSubmit={update}
-            onChange={() => notify(false)}
-          >
-            <p>{me.email}</p>
-            <div className="row g-3">
-              {fields.map(([name, label, max = 100]) => {
-                const Field = name === "description" ? "textarea" : "input";
-                return (
-                  <label className="col-md-6" key={name}>
-                    {label}
-                    <Field
-                      className="form-control"
-                      name={name}
-                      defaultValue={me[name] ?? ""}
-                      required={name === "phoneNumber"}
-                      maxLength={max}
-                    />
-                  </label>
-                );
-              })}
-            </div>
-            <button disabled={saving} className="btn btn-success mt-3">
-              Save profile
-            </button>
-            {saved && <p role="status">Profile saved.</p>}
-          </form>
+        (scheduleView && me.verificationStatus === "VERIFIED" ? (
+          route === "#company-calendar" ? (
+            <Calendar api={api} />
+          ) : (
+            <Technicians api={api} />
+          )
+        ) : profile ? (
+          <>
+            <form
+              className="panel"
+              onSubmit={update}
+              onChange={() => notify(false)}
+            >
+              <p>{me.email}</p>
+              <div className="row g-3">
+                <fieldset disabled={saving} className="row g-3 m-0 p-0">
+                  {fields.map(([name, label, max = 100]) => {
+                    const Field = name === "description" ? "textarea" : "input";
+                    return (
+                      <label className="col-md-6" key={name}>
+                        {label}
+                        <Field
+                          className="form-control"
+                          name={name}
+                          defaultValue={me[name] ?? ""}
+                          required={name === "phoneNumber"}
+                          maxLength={max}
+                        />
+                      </label>
+                    );
+                  })}
+                </fieldset>
+              </div>
+              <button disabled={saving} className="btn btn-success mt-3">
+                Save profile
+              </button>
+              {saved && <p role="status">Profile saved.</p>}
+            </form>
+            <PasswordForm api={api} email={me.email} />
+          </>
         ) : (
           <>
             <button className="btn btn-outline-success" onClick={refresh}>
@@ -152,6 +179,9 @@ export default function Company({ route, api }) {
                         Visit ·{" "}
                         {new Date(item.schedule.startsAt).toLocaleString()} –{" "}
                         {new Date(item.schedule.endsAt).toLocaleString()}
+                        <br />
+                        Technician ·{" "}
+                        {item.schedule.technicianName || "Unassigned"}
                       </p>
                     )}
                     <Actions company item={item} api={api} refresh={refresh} />
