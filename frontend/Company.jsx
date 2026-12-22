@@ -1,3 +1,4 @@
+import { Calendar, Technicians } from "./Scheduling";
 import React, { useEffect, useState } from "react";
 import Actions from "./Actions";
 const fields = [
@@ -13,6 +14,8 @@ const fields = [
 ];
 export default function Company({ route, api }) {
   const profile = route === "#company-profile";
+  const scheduleView =
+    route === "#company-calendar" || route === "#company-technicians";
   const [me, setMe] = useState(null),
     [list, setList] = useState(null),
     [page, setPage] = useState(0),
@@ -33,7 +36,11 @@ export default function Company({ route, api }) {
         const user = await api("me", options);
         if (options.signal.aborted) return;
         setMe(user);
-        if (!profile && user.verificationStatus === "VERIFIED") {
+        if (
+          !profile &&
+          !scheduleView &&
+          user.verificationStatus === "VERIFIED"
+        ) {
           const result = await api(
             "installation-requests?page=" + page + "&size=10",
             options,
@@ -46,7 +53,7 @@ export default function Company({ route, api }) {
     }
     load();
     return () => controller.abort();
-  }, [api, page, version, profile]);
+  }, [api, page, version, profile, scheduleView]);
   async function update(e) {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.currentTarget));
@@ -67,7 +74,15 @@ export default function Company({ route, api }) {
       <small>
         {me?.companyName} · {me?.verificationStatus}
       </small>
-      <h1>{profile ? "Company profile" : "Installation requests"}</h1>
+      <h1>
+        {profile
+          ? "Company profile"
+          : scheduleView
+            ? route === "#company-calendar"
+              ? "Installation calendar"
+              : "Technicians"
+            : "Installation requests"}
+      </h1>
       {error && (
         <div className="alert alert-danger" role="alert">
           {error}{" "}
@@ -80,7 +95,13 @@ export default function Company({ route, api }) {
       )}
       {!me && !error && <p>Loading profile…</p>}
       {me &&
-        (profile ? (
+        (scheduleView && me.verificationStatus === "VERIFIED" ? (
+          route === "#company-calendar" ? (
+            <Calendar api={api} />
+          ) : (
+            <Technicians api={api} />
+          )
+        ) : profile ? (
           <form
             className="panel"
             onSubmit={update}
@@ -152,6 +173,9 @@ export default function Company({ route, api }) {
                         Visit ·{" "}
                         {new Date(item.schedule.startsAt).toLocaleString()} –{" "}
                         {new Date(item.schedule.endsAt).toLocaleString()}
+                        <br />
+                        Technician ·{" "}
+                        {item.schedule.technicianName || "Unassigned"}
                       </p>
                     )}
                     <Actions company item={item} api={api} refresh={refresh} />

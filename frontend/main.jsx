@@ -229,6 +229,8 @@ function Session({ storage, role, route }) {
         ) : role === "company" ? (
           <>
             <a href="#company-requests">Requests</a>
+            <a href="#company-calendar">Calendar</a>
+            <a href="#company-technicians">Technicians</a>
             <a href="#company-profile">Company profile</a>
           </>
         ) : (
