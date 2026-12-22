@@ -1,5 +1,9 @@
 package com.evms.Ev.managment.System.installation.mapper;
 
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+
 import com.evms.Ev.managment.System.company.entity.EvCompany;
 import com.evms.Ev.managment.System.customer.entity.Customer;
 import com.evms.Ev.managment.System.installation.dto.CreateInstallationRequest;
@@ -35,6 +39,11 @@ public final class InstallationRequestMapper {
                 request.getRejectedAt(), request.getRejectionReason(), request.getCancellationReason(),
                 request.getCancelledAt(),
                 request.getQuotation() == null ? null : QuotationResponse.from(request.getQuotation()),
-                ScheduleResponse.from(request), request.getCreatedAt(), request.getUpdatedAt());
+                ScheduleResponse.from(request), utc(request.getStartedAtUtc()), utc(request.getCompletedAtUtc()),
+                request.getCreatedAt(), request.getUpdatedAt());
+    }
+
+    private static OffsetDateTime utc(LocalDateTime time) {
+        return time == null ? null : time.atOffset(ZoneOffset.UTC);
     }
 }

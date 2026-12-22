@@ -60,6 +60,16 @@ public class CompanyInstallationController {
         return installations.reject(companyId(jwt), id, input.rejectionReason());
     }
 
+    @PatchMapping("/{id}/start")
+    public InstallationRequestResponse start(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id) {
+        return installations.start(companyId(jwt), id);
+    }
+
+    @PatchMapping("/{id}/complete")
+    public InstallationRequestResponse complete(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id) {
+        return installations.complete(companyId(jwt), id);
+    }
+
     @PutMapping("/{id}/quotation")
     public InstallationRequestResponse issueQuotation(@AuthenticationPrincipal Jwt jwt,
             @PathVariable @Positive long id, @Valid @RequestBody QuotationRequest input) {

@@ -117,8 +117,7 @@ public class InstallationSchedulingService {
     public TechnicianResponse setActive(long companyId, long technicianId, boolean active) {
         access.lockVerifiedCompany(companyId);
         var technician = findTechnician(companyId, technicianId);
-        if (!active && requests.existsByTechnician_TechnicianIdAndEndsAtUtcAfter(
-                technicianId, LocalDateTime.now(ZoneOffset.UTC))) {
+        if (!active && requests.countOpenVisits(technicianId, LocalDateTime.now(ZoneOffset.UTC)) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Technician has ongoing or upcoming visits.");
         }
         technician.setActive(active);

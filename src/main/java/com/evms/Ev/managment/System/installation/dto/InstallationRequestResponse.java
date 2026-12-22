@@ -2,6 +2,7 @@ package com.evms.Ev.managment.System.installation.dto;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 
 import com.evms.Ev.managment.System.installation.enums.ChargerType;
 import com.evms.Ev.managment.System.installation.enums.InstallationStatus;
@@ -26,6 +27,8 @@ public record InstallationRequestResponse(
         LocalDateTime cancelledAt,
         QuotationResponse quotation,
         ScheduleResponse schedule,
+        OffsetDateTime startedAt,
+        OffsetDateTime completedAt,
         LocalDateTime createdAt,
         LocalDateTime updatedAt) {
 }
