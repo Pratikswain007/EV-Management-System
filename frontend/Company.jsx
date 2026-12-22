@@ -1,3 +1,4 @@
+import { PasswordForm } from "./Account";
 import { Calendar, Technicians } from "./Scheduling";
 import React, { useEffect, useState } from "react";
 import Actions from "./Actions";
@@ -102,34 +103,39 @@ export default function Company({ route, api }) {
             <Technicians api={api} />
           )
         ) : profile ? (
-          <form
-            className="panel"
-            onSubmit={update}
-            onChange={() => notify(false)}
-          >
-            <p>{me.email}</p>
-            <div className="row g-3">
-              {fields.map(([name, label, max = 100]) => {
-                const Field = name === "description" ? "textarea" : "input";
-                return (
-                  <label className="col-md-6" key={name}>
-                    {label}
-                    <Field
-                      className="form-control"
-                      name={name}
-                      defaultValue={me[name] ?? ""}
-                      required={name === "phoneNumber"}
-                      maxLength={max}
-                    />
-                  </label>
-                );
-              })}
-            </div>
-            <button disabled={saving} className="btn btn-success mt-3">
-              Save profile
-            </button>
-            {saved && <p role="status">Profile saved.</p>}
-          </form>
+          <>
+            <form
+              className="panel"
+              onSubmit={update}
+              onChange={() => notify(false)}
+            >
+              <p>{me.email}</p>
+              <div className="row g-3">
+                <fieldset disabled={saving} className="row g-3 m-0 p-0">
+                  {fields.map(([name, label, max = 100]) => {
+                    const Field = name === "description" ? "textarea" : "input";
+                    return (
+                      <label className="col-md-6" key={name}>
+                        {label}
+                        <Field
+                          className="form-control"
+                          name={name}
+                          defaultValue={me[name] ?? ""}
+                          required={name === "phoneNumber"}
+                          maxLength={max}
+                        />
+                      </label>
+                    );
+                  })}
+                </fieldset>
+              </div>
+              <button disabled={saving} className="btn btn-success mt-3">
+                Save profile
+              </button>
+              {saved && <p role="status">Profile saved.</p>}
+            </form>
+            <PasswordForm api={api} email={me.email} />
+          </>
         ) : (
           <>
             <button className="btn btn-outline-success" onClick={refresh}>

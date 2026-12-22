@@ -10,13 +10,14 @@ export async function request(
   if (token) headers.Authorization = "Bearer " + token;
   if (key) headers["Idempotency-Key"] = key;
   try {
-    const { data } = await client.request({
+    const { data, status } = await client.request({
       url: (role === "admin" ? "admins/" : role === "company" ? "companies/" : "customers/") + path,
       headers,
       method: method ?? (body ? "POST" : "GET"),
       data: body,
       signal,
     });
+    if (status === 204 && path === "me/password") return;
     if (!data || typeof data !== "object") {
       throw new Error("Unexpected response from the service.");
     }

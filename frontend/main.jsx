@@ -17,6 +17,7 @@ import Portal from "./Portal";
 
 import Company from "./Company";
 import Admin from "./Admin";
+import { CustomerProfile } from "./Account";
 function Logo() {
   return (
     <strong className="logo">
@@ -188,7 +189,8 @@ function App() {
   );
 }
 function Session({ storage, role, route }) {
-  const PortalView = role === "admin" ? Admin : role === "company" ? Company : Portal;
+  const PortalView = route === "#profile" ? CustomerProfile :
+    role === "admin" ? Admin : role === "company" ? Company : Portal;
   const [token, setToken] = useState(() => sessionStorage.getItem(storage));
 
   function login(value) {
@@ -209,7 +211,7 @@ function Session({ storage, role, route }) {
         company={role === "company"}
         admin={role === "admin"}
         key={route}
-        register={route.endsWith("register")}
+        register={role !== "admin" && route.endsWith("register")}
         login={login}
         message={
           route.endsWith("registered")
@@ -237,6 +239,7 @@ function Session({ storage, role, route }) {
           <>
             <a href="#requests">My requests</a>
             <a href="#installers">Find installers</a>
+            <a href="#profile">My profile</a>
           </>
         )}
         <button className="btn ms-auto" onClick={() => logout()}>
