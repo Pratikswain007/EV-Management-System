@@ -18,6 +18,7 @@ import com.evms.Ev.managment.System.installation.enums.InstallationStatus;
 import com.evms.Ev.managment.System.installation.enums.QuotationStatus;
 import com.evms.Ev.managment.System.installation.repository.CompletionReportRepository;
 import com.evms.Ev.managment.System.installation.service.CompanyInstallationAccess;
+import com.evms.Ev.managment.System.payment.PaymentBalances;
 
 import lombok.RequiredArgsConstructor;
 
@@ -29,6 +30,7 @@ public class InvoiceService {
     private final CompanyInstallationAccess access;
     private final CompletionReportRepository reports;
     private final InvoiceRepository invoices;
+    private final PaymentBalances balances;
 
     @Transactional
     public InvoiceResponse draft(long companyId, long requestId, String key) {
@@ -68,7 +70,7 @@ public class InvoiceService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid due date on or after issue.");
         }
         invoice.issue(today, dueDate);
-        return InvoiceResponse.from(invoice, today);
+        return InvoiceResponse.from(invoice, today, PaymentBalances.Totals.ZERO);
     }
 
     @Transactional
@@ -98,15 +100,22 @@ public class InvoiceService {
     }
 
     public Page<InvoiceResponse> companyHistory(long companyId, Pageable page) {
-        return invoices.findByCompanyId(companyId, page).map(InvoiceService::response);
+        return history(invoices.findByCompanyId(companyId, page));
     }
 
     public Page<InvoiceResponse> customerHistory(long customerId, Pageable page) {
-        return invoices.findByCustomerIdAndIssueDateIsNotNull(customerId, page).map(InvoiceService::response);
+        return history(invoices.findByCustomerIdAndIssueDateIsNotNull(customerId, page));
     }
 
-    private static InvoiceResponse response(Invoice invoice) {
-        return InvoiceResponse.from(invoice, LocalDate.now(BILLING_ZONE));
+    private Page<InvoiceResponse> history(Page<Invoice> page) {
+        var totals = balances.forInvoices(page.stream().map(Invoice::getInvoiceId).toList());
+        var today = LocalDate.now(BILLING_ZONE);
+        return page.map(invoice -> InvoiceResponse.from(invoice, today,
+                totals.getOrDefault(invoice.getInvoiceId(), PaymentBalances.Totals.ZERO)));
+    }
+
+    private InvoiceResponse response(Invoice invoice) {
+        return InvoiceResponse.from(invoice, LocalDate.now(BILLING_ZONE), balances.forInvoice(invoice.getInvoiceId()));
     }
 
     private static LocalDateTime nowUtc() {

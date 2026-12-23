@@ -16,15 +16,16 @@ import com.evms.Ev.managment.System.installation.controller.CompletionReportCont
 import com.evms.Ev.managment.System.installation.controller.CustomerInstallationController;
 import com.evms.Ev.managment.System.installation.controller.InstallationSchedulingController;
 import com.evms.Ev.managment.System.invoice.InvoiceController;
+import com.evms.Ev.managment.System.payment.PaymentController;
 
 @RestControllerAdvice(assignableTypes = {CustomerInstallationController.class,
-        InvoiceController.class,
+        InvoiceController.class, PaymentController.class,
         CompanyInstallationController.class, InstallationSchedulingController.class, CompletionReportController.class})
 class InstallationExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ProblemDetail invalidFields(MethodArgumentNotValidException exception) {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Check the installation fields.");
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Check the request fields.");
         problem.setProperty("invalidFields", exception.getBindingResult().getFieldErrors().stream()
                 .map(FieldError::getField)
                 .distinct()
@@ -35,7 +36,7 @@ class InstallationExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail invalidBody() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Send a valid installation request body.");
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Send a valid request body.");
     }
 
     @ExceptionHandler({HandlerMethodValidationException.class, MethodArgumentTypeMismatchException.class})

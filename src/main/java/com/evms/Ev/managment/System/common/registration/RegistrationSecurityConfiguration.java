@@ -27,6 +27,7 @@ public class RegistrationSecurityConfiguration {
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/payments/webhooks/razorpay").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 CustomerRegistrationController.REGISTRATION_PATH,
                                 EvCompanyRegistrationController.REGISTRATION_PATH,
@@ -35,7 +36,7 @@ public class RegistrationSecurityConfiguration {
                                 AdminLoginController.LOGIN_PATH).permitAll()
                         .requestMatchers("/api/customers/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/companies/installation-requests/**", "/api/companies/technicians/**",
-                                "/api/companies/invoices/**")
+                                "/api/companies/invoices/**", "/api/companies/payments/**")
                         .hasAuthority("COMPANY_VERIFIED")
                         .requestMatchers("/api/companies/**").hasRole("EV_COMPANY")
                         .requestMatchers("/api/admins/**").hasRole("ADMIN")
