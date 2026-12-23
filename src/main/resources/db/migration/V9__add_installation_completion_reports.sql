@@ -1,0 +1,30 @@
+CREATE TABLE installation_completion_reports (
+    report_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    request_id BIGINT NOT NULL,
+    report_version INT NOT NULL,
+    charger_brand VARCHAR(100) NOT NULL,
+    charger_model VARCHAR(100) NOT NULL,
+    serial_number VARCHAR(128) NOT NULL,
+    power_rating_kw DECIMAL(9,3) NOT NULL,
+    safety_check_passed BIT(1) NOT NULL,
+    charging_test_passed BIT(1) NOT NULL,
+    installation_remarks VARCHAR(2000),
+    confirmation_status VARCHAR(30) NOT NULL,
+    customer_feedback VARCHAR(2000),
+    submitted_at_utc DATETIME(6) NOT NULL,
+    confirmed_at_utc DATETIME(6),
+    correction_requested_at_utc DATETIME(6),
+    FOREIGN KEY (request_id) REFERENCES installation_requests(request_id),
+    UNIQUE (request_id, report_version),
+    CHECK (report_version > 0 AND power_rating_kw > 0),
+    CHECK (CHAR_LENGTH(TRIM(charger_brand)) > 0 AND CHAR_LENGTH(TRIM(charger_model)) > 0
+        AND CHAR_LENGTH(TRIM(serial_number)) > 0),
+    CHECK (confirmation_status IN ('PENDING_CONFIRMATION','CONFIRMED','CORRECTION_REQUESTED')),
+    CHECK ((confirmation_status = 'CONFIRMED') = (confirmed_at_utc IS NOT NULL)),
+    CHECK ((confirmation_status = 'CORRECTION_REQUESTED') = (correction_requested_at_utc IS NOT NULL)),
+    CHECK ((confirmation_status = 'CORRECTION_REQUESTED') = (customer_feedback IS NOT NULL)),
+    CHECK (customer_feedback IS NULL OR CHAR_LENGTH(TRIM(customer_feedback)) > 0),
+    CHECK (confirmed_at_utc IS NULL OR (confirmed_at_utc >= submitted_at_utc
+        AND safety_check_passed = 1 AND charging_test_passed = 1)),
+    CHECK (correction_requested_at_utc IS NULL OR correction_requested_at_utc >= submitted_at_utc)
+);
