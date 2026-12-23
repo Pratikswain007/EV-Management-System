@@ -3,6 +3,7 @@ package com.evms.Ev.managment.System.installation.service;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -11,6 +12,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.evms.Ev.managment.System.installation.dto.AttemptRequest;
+import com.evms.Ev.managment.System.installation.entity.InstallationAttempt;
+import com.evms.Ev.managment.System.installation.enums.AttemptOutcome;
+import com.evms.Ev.managment.System.installation.repository.InstallationAttemptRepository;
+import com.evms.Ev.managment.System.installation.dto.InstallationAttemptResponse;
 import com.evms.Ev.managment.System.installation.dto.InstallationRequestResponse;
 import com.evms.Ev.managment.System.installation.dto.QuotationRequest;
 import com.evms.Ev.managment.System.installation.entity.InstallationQuotation;
@@ -26,9 +32,21 @@ public class CompanyInstallationService {
     private final CompanyInstallationAccess access;
     private final InstallationRequestRepository requests;
 
-    public CompanyInstallationService(CompanyInstallationAccess access, InstallationRequestRepository requests) {
+    private final InstallationAttemptRepository attempts;
+
+    public CompanyInstallationService(CompanyInstallationAccess access, InstallationRequestRepository requests,
+            InstallationAttemptRepository attempts) {
+        this.attempts = attempts;
         this.access = access;
         this.requests = requests;
+    }
+
+    public Page<InstallationAttemptResponse> history(long accountId, long id, Pageable pageable) {
+        if (!requests.existsByRequestIdAndCompany_CompanyId(id, accountId)) {
+            throw CompanyInstallationAccess.notFound();
+        }
+        return attempts.findByRequestIdOrderByAttemptNumberDesc(id, pageable)
+                .map(attempt -> InstallationAttemptResponse.from(attempt, true));
     }
 
     public Page<InstallationRequestResponse> list(long companyId, InstallationStatus status, Pageable pageable) {
@@ -123,7 +141,45 @@ public class CompanyInstallationService {
         if (now.isBefore(request.getStartedAtUtc())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Completion cannot precede the recorded start.");
         }
+        attempts.save(new InstallationAttempt(request, AttemptOutcome.COMPLETED, now, null, null));
         request.complete(now);
+        requests.flush();
+        return InstallationRequestMapper.toResponse(request);
+    }
+
+    @Transactional
+    public InstallationRequestResponse missed(long companyId, long id, AttemptRequest<AttemptRequest.MissedReason> input) {
+        return closeVisit(access.lockAssignedRequest(companyId, id), input, AttemptOutcome.MISSED);
+    }
+
+    @Transactional
+    public InstallationRequestResponse fail(long companyId, long id, AttemptRequest<AttemptRequest.FailureReason> input) {
+        return closeVisit(access.lockAssignedRequest(companyId, id), input, AttemptOutcome.FAILED);
+    }
+
+    private InstallationRequestResponse closeVisit(InstallationRequest request, AttemptRequest<?> input,
+            AttemptOutcome outcome) {
+        if (input.attemptNumber() != request.getAttemptNumber()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The visit has changed.");
+        }
+        var reason = input.reason().name();
+        var remarks = input.remarks() == null ? null : input.remarks().strip();
+        boolean missed = outcome == AttemptOutcome.MISSED;
+        var target = missed ? InstallationStatus.MISSED : InstallationStatus.FAILED;
+        if (request.getStatus() == target) {
+            attempts.findByRequestIdAndAttemptNumber(request.getRequestId(), input.attemptNumber())
+                    .filter(a -> reason.equals(a.getReasonCode()) && Objects.equals(remarks, a.getRemarks()))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Visit already closed."));
+            return InstallationRequestMapper.toResponse(request);
+        }
+        var now = nowUtc();
+        var required = missed ? InstallationStatus.SCHEDULED : InstallationStatus.IN_PROGRESS;
+        if (request.getStatus() != required || now.isBefore(missed ? request.getStartsAtUtc() : request.getStartedAtUtc())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, missed
+                    ? "A scheduled visit must be due before it can be missed." : "Start work before reporting failure.");
+        }
+        attempts.save(new InstallationAttempt(request, outcome, now, reason, remarks));
+        request.closeUnsuccessfulVisit(target);
         requests.flush();
         return InstallationRequestMapper.toResponse(request);
     }

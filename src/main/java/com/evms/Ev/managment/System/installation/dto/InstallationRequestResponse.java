@@ -20,6 +20,7 @@ public record InstallationRequestResponse(
         LocalDate preferredInstallationDate,
         String additionalNotes,
         InstallationStatus status,
+        int attemptNumber,
         LocalDateTime acceptedAt,
         LocalDateTime rejectedAt,
         String rejectionReason,

@@ -17,6 +17,10 @@ import jakarta.persistence.LockModeType;
 
 public interface InstallationRequestRepository extends JpaRepository<InstallationRequest, Long> {
 
+    boolean existsByRequestIdAndCompany_CompanyId(long requestId, long companyId);
+
+    boolean existsByRequestIdAndCustomer_CustomerId(long requestId, long customerId);
+
     @EntityGraph(attributePaths = {"company", "technician"})
     @Query("""
             select r from InstallationRequest r

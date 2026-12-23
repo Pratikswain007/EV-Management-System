@@ -4,6 +4,8 @@ public enum InstallationStatus {
     PENDING,
     ACCEPTED,
     SCHEDULED,
+    MISSED,
+    FAILED,
     IN_PROGRESS,
     COMPLETED,
     REJECTED,

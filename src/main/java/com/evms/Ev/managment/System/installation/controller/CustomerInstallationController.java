@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.evms.Ev.managment.System.installation.dto.CancelInstallationRequest;
 import com.evms.Ev.managment.System.installation.dto.CreateInstallationRequest;
+import com.evms.Ev.managment.System.installation.dto.InstallationAttemptResponse;
 import com.evms.Ev.managment.System.installation.dto.InstallationRequestResponse;
 import com.evms.Ev.managment.System.installation.dto.RejectionRequest;
 import com.evms.Ev.managment.System.installation.enums.InstallationStatus;
@@ -68,6 +69,16 @@ public class CustomerInstallationController {
         }
         var pageable = PageRequest.of(page, size, NEWEST_FIRST);
         return new PagedModel<>(installations.list(customerId(jwt), status, pageable));
+    }
+
+    @GetMapping("/{id}/attempts")
+    public PagedModel<InstallationAttemptResponse> history(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable @Positive long id, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid history page or size.");
+        }
+        return new PagedModel<>(installations.history(customerId(jwt), id, PageRequest.of(page, size)));
     }
 
     @GetMapping("/{id}")
