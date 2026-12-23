@@ -17,6 +17,7 @@ import Portal from "./Portal";
 
 import Company from "./Company";
 import Admin from "./Admin";
+import RequestDetails from "./RequestDetails";
 import { CustomerProfile } from "./Account";
 function Logo() {
   return (
@@ -189,7 +190,8 @@ function App() {
   );
 }
 function Session({ storage, role, route }) {
-  const PortalView = route === "#profile" ? CustomerProfile :
+  const PortalView = /^#(company-)?requests\/[1-9]\d*$/.test(route) ? RequestDetails :
+    route === "#profile" ? CustomerProfile :
     role === "admin" ? Admin : role === "company" ? Company : Portal;
   const [token, setToken] = useState(() => sessionStorage.getItem(storage));
 

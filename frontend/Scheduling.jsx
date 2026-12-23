@@ -250,7 +250,7 @@ function Visit({ api, item, refresh }) {
   }
   return (
     <article className="panel">
-      <small>REQUEST #{item.requestId}</small>
+      <a href={"#company-requests/"+item.requestId}>View installation #{item.requestId} →</a>
       <h2 className="h5 fw-bold mt-2">
         {new Date(startsAt).toLocaleString()} –{" "}
         {new Date(endsAt).toLocaleString()}
