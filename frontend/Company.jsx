@@ -1,3 +1,4 @@
+import { Badge, Summary } from "./InstallationTimeline";
 import { PasswordForm } from "./Account";
 import { Calendar, Technicians } from "./Scheduling";
 import React, { useEffect, useState } from "react";
@@ -151,10 +152,13 @@ export default function Company({ route, api }) {
             )}
             {list && (
               <>
-                <p className="mt-3">{list.page.totalElements} requests</p>
+                <Summary api={api} total={list.page.totalElements}/>
                 {list.content.map((item) => (
                   <article className="panel" key={item.requestId}>
-                    <small>{item.status}</small>
+                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                      <Badge status={item.status}/>
+                      <a href={"#company-requests/"+item.requestId}>View installation →</a>
+                    </div>
                     <h2 className="h5 fw-bold">
                       #{item.requestId} · {item.chargerType} charger
                     </h2>

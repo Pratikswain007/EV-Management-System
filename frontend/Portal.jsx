@@ -1,3 +1,4 @@
+import { Badge, Summary } from "./InstallationTimeline";
 import Actions from "./Actions";
 import React, { useState, useEffect, useRef } from "react";
 
@@ -178,6 +179,7 @@ export default function Portal({ route, api }) {
             : "You have no installation requests yet."}
         </p>
       )}
+      {!search && result && <Summary api={api} total={result.page.totalElements} />}
       {result?.content.map((item) => (
         <article className="panel" key={item.requestId ?? item.companyId}>
           <h2 className="h5 fw-bold">{item.companyName}</h2>
@@ -197,8 +199,9 @@ export default function Portal({ route, api }) {
           ) : (
             <>
               <strong>
-                #{item.requestId} · {item.chargerType} charger · {item.status}
+                #{item.requestId} · {item.chargerType} charger · <Badge status={item.status}/>
               </strong>
+              <div><a href={"#requests/"+item.requestId}>View details and progress →</a></div>
               <div>{item.installationAddress}</div>
               {item.quotation && (
                 <div>
