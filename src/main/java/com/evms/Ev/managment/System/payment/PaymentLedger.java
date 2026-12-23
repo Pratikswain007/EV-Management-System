@@ -61,7 +61,7 @@ class PaymentLedger {
             throw conflict("Order receipt or amount does not match.");
         }
         jdbc.sql("""
-                UPDATE payment_orders SET gateway_order_id=?, state='OPEN'
+                UPDATE payment_orders SET gateway_order_id=?, state='OPEN', last_failure=NULL, failure_count=0
                 WHERE receipt=? AND state='CREATING'
                 """).params(result.id(), local.receipt()).update();
         var saved = jdbc.sql("SELECT * FROM payment_orders WHERE receipt=?")
@@ -82,9 +82,14 @@ class PaymentLedger {
                 SELECT o.* FROM payment_orders o JOIN invoices i ON i.invoice_id=o.invoice_id
                 WHERE o.gateway_order_id=? FOR UPDATE
                 """).param(attempt.orderId()).query(OrderRow.class).optional()
-                .orElseThrow(() -> conflict("Order is not linked yet."));
+                .orElseThrow(() -> pending("Order is not linked yet."));
         if (attempt.amount() != order.amountPaise()) {
             throw conflict("Payment amount does not match the order.");
+        }
+        if ("PAID".equals(order.state()) && "CAPTURED".equals(attempt.state())
+                && jdbc.sql("SELECT COUNT(*) FROM payments WHERE gateway_order_id=? AND state='CAPTURED' AND payment_id<>?")
+                        .params(attempt.orderId(), attempt.id()).query(Long.class).single() > 0) {
+            throw conflict("A different capture already exists for this order.");
         }
         var previous = jdbc.sql("SELECT gateway_order_id, state FROM payments WHERE payment_id=?")
                 .param(attempt.id()).query(PreviousPayment.class).optional();
@@ -93,7 +98,7 @@ class PaymentLedger {
             if (!saved.gatewayOrderId().equals(attempt.orderId())) {
                 throw conflict("Payment belongs to another order.");
             }
-            if (rank(saved.state()) >= rank(attempt.state())) {
+            if (!advances(saved.state(), attempt.state())) {
                 return;
             }
         } else {
@@ -115,12 +120,12 @@ class PaymentLedger {
 
     private record PreviousPayment(String gatewayOrderId, String state) {}
 
-    private static int rank(String state) {
-        return switch (state) {
-            case "CREATED" -> 0;
-            case "AUTHORIZED" -> 1;
-            case "FAILED" -> 2;
-            case "CAPTURED" -> 3;
+    private static boolean advances(String current, String next) {
+        return switch (current) {
+            case "CREATED" -> !"CREATED".equals(next);
+            case "AUTHORIZED" -> "FAILED".equals(next) || "CAPTURED".equals(next);
+            case "FAILED" -> "CAPTURED".equals(next);
+            case "CAPTURED" -> false;
             default -> throw new IllegalArgumentException("Unexpected payment state");
         };
     }
@@ -162,7 +167,7 @@ class PaymentLedger {
 
     RefundRow recordRefund(PaymentGateway.Refund result, RefundRow expected) {
         long captured = jdbc.sql(CAPTURE + " FOR UPDATE").param(result.paymentId())
-                .query(Long.class).optional().orElseThrow(() -> conflict("Waiting for payment capture."));
+                .query(Long.class).optional().orElseThrow(() -> pending("Waiting for payment capture."));
         if (expected != null && (!expected.paymentId().equals(result.paymentId())
                 || expected.amountPaise() != result.amount()
                 || (expected.gatewayRefundId() != null && !expected.gatewayRefundId().equals(result.id()))
@@ -201,12 +206,19 @@ class PaymentLedger {
             throw conflict("Processed refunds exceed the capture.");
         }
         jdbc.sql("""
-                UPDATE refunds SET gateway_refund_id=?, state=?,
+                UPDATE refunds SET gateway_refund_id=?,
+                last_failure=IF(state='REQUESTED',NULL,last_failure),
+                failure_count=IF(state='REQUESTED',0,failure_count), state=?,
                 processed_at=IF(?='PROCESSED', UTC_TIMESTAMP(6), NULL) WHERE receipt=?
                 """).params(result.id(), result.state(), result.state(), receipt).update();
         return new RefundRow(receipt, result.paymentId(), result.id(), result.amount(), result.state());
     }
 
+    private static ResponseStatusException pending(String message) {
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, message);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED, timeoutString = "${PAYMENTS_WEBHOOK_SECONDS:5}")
     void acceptEvent(String id, PaymentGateway.Event event) {
         if (event.payment() == null && event.refund() == null) {
             return;

@@ -30,7 +30,8 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 final class RazorpayGateway implements PaymentGateway {
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+    private final HttpClient client;
+    private final Duration requestTimeout;
     private final ObjectMapper json;
     private final String key;
     private final String secret;
@@ -39,12 +40,24 @@ final class RazorpayGateway implements PaymentGateway {
 
     RazorpayGateway(ObjectMapper json, @Value("${PAYMENTS_ENABLED:false}") boolean enabled,
             @Value("${RAZORPAY_KEY_ID:}") String key, @Value("${RAZORPAY_KEY_SECRET:}") String secret,
-            @Value("${RAZORPAY_WEBHOOK_SECRET:}") String webhookSecret) {
+            @Value("${RAZORPAY_WEBHOOK_SECRET:}") String webhookSecret,
+            @Value("${PAYMENTS_CONNECT_SECONDS:4}") int connect,
+            @Value("${PAYMENTS_REQUEST_SECONDS:10}") int request,
+            @Value("${PAYMENTS_WEBHOOK_SECONDS:5}") int webhook) {
+        if (connect < 1 || connect > request || request > 60 || webhook < 1 || webhook > 30) {
+            throw new IllegalStateException("Invalid payment connection, request or webhook timeout.");
+        }
+        if (enabled && (!key.matches("rzp_test_[A-Za-z0-9]+") || secret.isBlank()
+                || webhookSecret.isBlank() || secret.equals(webhookSecret))) {
+            throw new IllegalStateException("Payments require a test key and distinct API and webhook secrets.");
+        }
+        client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(connect)).build();
+        requestTimeout = Duration.ofSeconds(request);
         this.json = json;
         this.key = key;
         this.secret = secret;
         this.webhookSecret = webhookSecret;
-        this.enabled = enabled && key.startsWith("rzp_test_") && !secret.isBlank() && !webhookSecret.isBlank();
+        this.enabled = enabled;
     }
 
     public boolean enabled() {
@@ -68,7 +81,11 @@ final class RazorpayGateway implements PaymentGateway {
     }
 
     public List<Attempt> attempts(String orderId) {
-        return items("orders/" + orderId + "/payments").stream().map(this::attempt).toList();
+        var attempts = items("orders/" + orderId + "/payments").stream().map(this::attempt).toList();
+        if (attempts.stream().anyMatch(payment -> !orderId.equals(payment.orderId()))) {
+            throw mismatch();
+        }
+        return attempts;
     }
 
     public Attempt verifyCheckout(String orderId, String paymentId, String signature) {
@@ -104,7 +121,11 @@ final class RazorpayGateway implements PaymentGateway {
         } catch (tools.jackson.core.JacksonException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Malformed event.");
         }
-        String type = root.path("event").asString("");
+        if (root == null || !root.isObject() || !root.path("event").isString()
+                || root.path("event").asString().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing event type.");
+        }
+        String type = root.path("event").asString();
         var payload = root.path("payload");
         String hash;
         try {
@@ -112,13 +133,25 @@ final class RazorpayGateway implements PaymentGateway {
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }
-        return switch (type) {
+        Event event = switch (type) {
             case "payment.authorized", "payment.captured", "payment.failed", "order.paid" ->
                     new Event(type, hash, attempt(payload.path("payment").path("entity")), null);
             case "refund.created", "refund.processed", "refund.failed" ->
                     new Event(type, hash, null, refundData(payload.path("refund").path("entity")));
             default -> new Event(type, hash, null, null);
         };
+        boolean consistent = switch (type) {
+            case "order.paid", "payment.captured" -> "CAPTURED".equals(event.payment().state());
+            case "payment.authorized" -> "AUTHORIZED".equals(event.payment().state());
+            case "payment.failed" -> "FAILED".equals(event.payment().state());
+            case "refund.processed" -> "PROCESSED".equals(event.refund().state());
+            case "refund.failed" -> "FAILED".equals(event.refund().state());
+            default -> true;
+        };
+        if (!consistent) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Event and entity state disagree.");
+        }
+        return event;
     }
 
     private static void verify(String secret, byte[] body, String signature) {
@@ -148,7 +181,12 @@ final class RazorpayGateway implements PaymentGateway {
             throw mismatch();
         }
         return new Attempt(id(node, "id", "pay_"), id(node, "order_id", "order_"), amount(node), state,
-                node.path("method").asString(null), node.path("error_code").asString(null));
+                code(node, "method", 64), code(node, "error_code", 100));
+    }
+
+    private static String code(JsonNode node, String field, int maxLength) {
+        String value = node.path(field).asString(null);
+        return value != null && value.length() <= maxLength && value.matches("[a-zA-Z0-9_-]+") ? value : null;
     }
 
     private Refund refundData(JsonNode node) {
@@ -189,7 +227,7 @@ final class RazorpayGateway implements PaymentGateway {
         String basic = Base64.getEncoder().encodeToString((checkoutKey() + ":" + secret)
                 .getBytes(StandardCharsets.UTF_8));
         var request = HttpRequest.newBuilder(URI.create("https://api.razorpay.com/v1/" + path))
-                .timeout(Duration.ofSeconds(10)).header("Authorization", "Basic " + basic);
+                .timeout(requestTimeout).header("Authorization", "Basic " + basic);
         if (body != null) {
             request.header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)));
