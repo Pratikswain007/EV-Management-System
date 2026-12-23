@@ -15,8 +15,10 @@ import com.evms.Ev.managment.System.installation.controller.CompanyInstallationC
 import com.evms.Ev.managment.System.installation.controller.CompletionReportController;
 import com.evms.Ev.managment.System.installation.controller.CustomerInstallationController;
 import com.evms.Ev.managment.System.installation.controller.InstallationSchedulingController;
+import com.evms.Ev.managment.System.invoice.InvoiceController;
 
 @RestControllerAdvice(assignableTypes = {CustomerInstallationController.class,
+        InvoiceController.class,
         CompanyInstallationController.class, InstallationSchedulingController.class, CompletionReportController.class})
 class InstallationExceptionHandler {
 

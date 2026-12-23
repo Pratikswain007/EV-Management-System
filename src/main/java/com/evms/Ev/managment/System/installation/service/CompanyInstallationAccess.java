@@ -14,7 +14,7 @@ import com.evms.Ev.managment.System.installation.repository.InstallationRequestR
 
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
-class CompanyInstallationAccess {
+public class CompanyInstallationAccess {
 
     private final EvCompanyRepository companies;
     private final InstallationRequestRepository requests;
