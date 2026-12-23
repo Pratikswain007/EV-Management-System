@@ -14,6 +14,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.evms.Ev.managment.System.installation.dto.InstallationAttemptResponse;
+import com.evms.Ev.managment.System.installation.dto.AttemptRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import com.evms.Ev.managment.System.installation.dto.InstallationRequestResponse;
 import com.evms.Ev.managment.System.installation.dto.QuotationRequest;
 import com.evms.Ev.managment.System.installation.dto.RejectionRequest;
@@ -42,6 +46,28 @@ public class CompanyInstallationController {
             @RequestParam(defaultValue = "20") @Positive @Max(100) int size) {
         var pageable = PageRequest.of(page, size, Sort.by("createdAt", "requestId"));
         return new PagedModel<>(installations.list(companyId(jwt), status, pageable));
+    }
+
+    @GetMapping("/{id}/attempts")
+    public PagedModel<InstallationAttemptResponse> history(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable @Positive long id, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid history page or size.");
+        }
+        return new PagedModel<>(installations.history(companyId(jwt), id, PageRequest.of(page, size)));
+    }
+
+    @PatchMapping("/{id}/missed")
+    public InstallationRequestResponse missed(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
+            @Valid @RequestBody AttemptRequest<AttemptRequest.MissedReason> input) {
+        return installations.missed(companyId(jwt), id, input);
+    }
+
+    @PatchMapping("/{id}/fail")
+    public InstallationRequestResponse fail(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
+            @Valid @RequestBody AttemptRequest<AttemptRequest.FailureReason> input) {
+        return installations.fail(companyId(jwt), id, input);
     }
 
     @GetMapping("/{id}")

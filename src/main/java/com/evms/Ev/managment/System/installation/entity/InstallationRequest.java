@@ -105,6 +105,9 @@ public class InstallationRequest extends BaseEntity {
     @Column(name = "ends_at_utc")
     private LocalDateTime endsAtUtc;
 
+    @Column(name = "attempt_number", nullable = false)
+    private int attemptNumber = 1;
+
     @Column(name = "started_at_utc")
     private LocalDateTime startedAtUtc;
 
@@ -132,9 +135,20 @@ public class InstallationRequest extends BaseEntity {
     }
 
     public void schedule(LocalDateTime start, LocalDateTime end) {
+        if (status != InstallationStatus.ACCEPTED) {
+            attemptNumber++;
+        }
         startsAtUtc = start;
         endsAtUtc = end;
         status = InstallationStatus.SCHEDULED;
+    }
+
+    public void closeUnsuccessfulVisit(InstallationStatus outcome) {
+        status = outcome;
+        technician = null;
+        startsAtUtc = null;
+        endsAtUtc = null;
+        startedAtUtc = null;
     }
 
     public void assignTechnician(InstallationTechnician technician) {

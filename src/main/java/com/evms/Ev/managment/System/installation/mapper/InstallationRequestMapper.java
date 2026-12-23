@@ -35,7 +35,7 @@ public final class InstallationRequestMapper {
         return new InstallationRequestResponse(request.getRequestId(), company.getCompanyId(), company.getCompanyName(),
                 request.getInstallationAddress(), request.getCity(), request.getState(), request.getCountry(),
                 request.getPostalCode(), request.getChargerType(), request.getPreferredInstallationDate(),
-                request.getAdditionalNotes(), request.getStatus(), request.getAcceptedAt(),
+                request.getAdditionalNotes(), request.getStatus(), request.getAttemptNumber(), request.getAcceptedAt(),
                 request.getRejectedAt(), request.getRejectionReason(), request.getCancellationReason(),
                 request.getCancelledAt(),
                 request.getQuotation() == null ? null : QuotationResponse.from(request.getQuotation()),

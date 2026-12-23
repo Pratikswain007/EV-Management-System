@@ -48,6 +48,12 @@ public class InstallationSchedulingController {
         this.scheduling = scheduling;
     }
 
+    @PutMapping("/installation-requests/{id}/reschedule")
+    public InstallationRequestResponse reschedule(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
+            @RequestParam @Positive int attemptNumber, @Valid @RequestBody ScheduleRequest input) {
+        return scheduling.reschedule(companyId(jwt), id, input, attemptNumber);
+    }
+
     @PutMapping("/installation-requests/{id}/schedule")
     public InstallationRequestResponse schedule(@AuthenticationPrincipal Jwt jwt, @PathVariable @Positive long id,
             @Valid @RequestBody ScheduleRequest input) {

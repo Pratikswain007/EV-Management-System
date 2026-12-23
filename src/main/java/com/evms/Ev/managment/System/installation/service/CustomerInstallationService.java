@@ -16,6 +16,8 @@ import com.evms.Ev.managment.System.company.repository.EvCompanyRepository;
 import com.evms.Ev.managment.System.customer.entity.Customer;
 import com.evms.Ev.managment.System.customer.repository.CustomerRepository;
 import com.evms.Ev.managment.System.installation.dto.CreateInstallationRequest;
+import com.evms.Ev.managment.System.installation.dto.InstallationAttemptResponse;
+import com.evms.Ev.managment.System.installation.repository.InstallationAttemptRepository;
 import com.evms.Ev.managment.System.installation.dto.InstallationRequestResponse;
 import com.evms.Ev.managment.System.installation.entity.InstallationRequest;
 import com.evms.Ev.managment.System.installation.enums.InstallationStatus;
@@ -30,9 +32,11 @@ public class CustomerInstallationService {
     private final CustomerRepository customers;
     private final EvCompanyRepository companies;
     private final InstallationRequestRepository requests;
+    private final InstallationAttemptRepository attempts;
 
     public CustomerInstallationService(CustomerRepository customers, EvCompanyRepository companies,
-            InstallationRequestRepository requests) {
+            InstallationRequestRepository requests, InstallationAttemptRepository attempts) {
+        this.attempts = attempts;
         this.customers = customers;
         this.companies = companies;
         this.requests = requests;
@@ -74,6 +78,14 @@ public class CustomerInstallationService {
 
         var request = InstallationRequestMapper.create(customer, company, input, key);
         return new Submission(InstallationRequestMapper.toResponse(requests.saveAndFlush(request)), true);
+    }
+
+    public Page<InstallationAttemptResponse> history(long accountId, long id, Pageable pageable) {
+        if (!requests.existsByRequestIdAndCustomer_CustomerId(id, accountId)) {
+            throw CompanyInstallationAccess.notFound();
+        }
+        return attempts.findByRequestIdOrderByAttemptNumberDesc(id, pageable)
+                .map(attempt -> InstallationAttemptResponse.from(attempt, false));
     }
 
     public Page<InstallationRequestResponse> list(long customerId, InstallationStatus status, Pageable pageable) {

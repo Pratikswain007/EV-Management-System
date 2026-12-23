@@ -16,6 +16,9 @@ import com.evms.Ev.managment.System.installation.dto.CreateTechnicianRequest;
 import com.evms.Ev.managment.System.installation.dto.InstallationRequestResponse;
 import com.evms.Ev.managment.System.installation.dto.ScheduleRequest;
 import com.evms.Ev.managment.System.installation.dto.TechnicianResponse;
+import com.evms.Ev.managment.System.installation.entity.InstallationAttempt;
+import com.evms.Ev.managment.System.installation.enums.AttemptOutcome;
+import com.evms.Ev.managment.System.installation.repository.InstallationAttemptRepository;
 import com.evms.Ev.managment.System.installation.entity.InstallationRequest;
 import com.evms.Ev.managment.System.installation.entity.InstallationTechnician;
 import com.evms.Ev.managment.System.installation.enums.InstallationStatus;
@@ -31,9 +34,11 @@ public class InstallationSchedulingService {
     private final CompanyInstallationAccess access;
     private final InstallationRequestRepository requests;
     private final TechnicianRepository technicians;
+    private final InstallationAttemptRepository attempts;
 
     public InstallationSchedulingService(CompanyInstallationAccess access,
-            InstallationRequestRepository requests, TechnicianRepository technicians) {
+            InstallationRequestRepository requests, TechnicianRepository technicians, InstallationAttemptRepository attempts) {
+        this.attempts = attempts;
         this.access = access;
         this.requests = requests;
         this.technicians = technicians;
@@ -49,14 +54,31 @@ public class InstallationSchedulingService {
 
     @Transactional
     public InstallationRequestResponse schedule(long companyId, long id, ScheduleRequest input) {
+        return book(companyId, id, input, null);
+    }
+
+    @Transactional
+    public InstallationRequestResponse reschedule(long companyId, long id, ScheduleRequest input, int attemptNumber) {
+        return book(companyId, id, input, attemptNumber);
+    }
+
+    private InstallationRequestResponse book(long companyId, long id, ScheduleRequest input, Integer previousAttempt) {
         var start = utc(input.startsAt());
         var end = utc(input.endsAt());
         validateWindow(start, end);
         var request = access.lockAssignedRequest(companyId, id);
-        if (start.equals(request.getStartsAtUtc()) && end.equals(request.getEndsAtUtc())) {
+        boolean sameWindow = start.equals(request.getStartsAtUtc()) && end.equals(request.getEndsAtUtc());
+        if (previousAttempt != null) {
+            if (sameWindow && request.getAttemptNumber() == previousAttempt + 1) {
+                return InstallationRequestMapper.toResponse(request);
+            }
+            if (request.getAttemptNumber() != previousAttempt || (request.getStatus() != InstallationStatus.MISSED
+                    && request.getStatus() != InstallationStatus.FAILED)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Select the latest missed or failed visit.");
+            }
+        } else if (sameWindow) {
             return InstallationRequestMapper.toResponse(request);
-        }
-        if (request.getStatus() == InstallationStatus.SCHEDULED) {
+        } else if (request.getStatus() == InstallationStatus.SCHEDULED) {
             requireUpcoming(request);
         } else if (request.getStatus() != InstallationStatus.ACCEPTED || request.getQuotation() == null
                 || request.getQuotation().getStatus() != QuotationStatus.APPROVED) {
@@ -67,6 +89,10 @@ public class InstallationSchedulingService {
         }
         if (request.getTechnician() != null) {
             requireAvailable(request.getTechnician(), id, start, end);
+        }
+        if (request.getStatus() == InstallationStatus.SCHEDULED) {
+            attempts.save(new InstallationAttempt(request, AttemptOutcome.RESCHEDULED,
+                    LocalDateTime.now(ZoneOffset.UTC), null, null));
         }
         request.schedule(start, end);
         requests.flush();
