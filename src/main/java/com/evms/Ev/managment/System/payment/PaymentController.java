@@ -88,10 +88,19 @@ public class PaymentController {
     }
 
     @PostMapping(value = "/api/payments/webhooks/razorpay", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Void> webhook(@RequestBody byte[] raw,
+    public ResponseEntity<Void> webhook(jakarta.servlet.http.HttpServletRequest request,
             @RequestHeader("X-Razorpay-Signature") String signature,
-            @RequestHeader("X-Razorpay-Event-Id") @Pattern(regexp = KEY) String eventId) {
-        service.webhook(raw, signature, eventId);
+            @RequestHeader("X-Razorpay-Event-Id") @Pattern(regexp = "[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}") String eventId) throws IOException {
+        byte[] raw = request.getInputStream().readNBytes(262145);
+        if (raw.length > 262144) {
+            return ResponseEntity.status(413).build();
+        }
+        try {
+            service.webhook(raw, signature, eventId);
+        } catch (org.springframework.dao.TransientDataAccessException
+                | org.springframework.transaction.TransactionTimedOutException ex) {
+            return ResponseEntity.status(503).header(HttpHeaders.RETRY_AFTER, "30").build();
+        }
         return ResponseEntity.ok().build();
     }
 
