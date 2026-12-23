@@ -87,13 +87,13 @@ public class Invoice {
         cancelledAtUtc = now;
     }
 
-    String status(LocalDate today) {
+    String status(LocalDate today, BigDecimal balance) {
         if (cancelledAtUtc != null) {
             return "CANCELLED";
         }
         if (issueDate == null) {
             return "DRAFT";
         }
-        return today.isAfter(dueDate) ? "OVERDUE" : "ISSUED";
+        return balance.signum() > 0 && today.isAfter(dueDate) ? "OVERDUE" : "ISSUED";
     }
 }
