@@ -1,3 +1,9 @@
+import {
+  PageHeader,
+  LoadingState,
+  EmptyState,
+  ErrorState,
+} from "./components/UI";
 import { Badge, Summary } from "./InstallationTimeline";
 import { PasswordForm } from "./Account";
 import { Calendar, Technicians } from "./Scheduling";
@@ -76,7 +82,7 @@ export default function Company({ route, api }) {
       <small>
         {me?.companyName} · {me?.verificationStatus}
       </small>
-      <h1>
+      <PageHeader>
         {profile
           ? "Company profile"
           : scheduleView
@@ -84,18 +90,13 @@ export default function Company({ route, api }) {
               ? "Installation calendar"
               : "Technicians"
             : "Installation requests"}
-      </h1>
+      </PageHeader>
       {error && (
-        <div className="alert alert-danger" role="alert">
-          {error}{" "}
-          {(!me || !profile) && (
-            <button className="btn" onClick={refresh}>
-              Retry
-            </button>
-          )}
-        </div>
+        <ErrorState retry={!me || !profile ? refresh : undefined}>
+          {error}
+        </ErrorState>
       )}
-      {!me && !error && <p>Loading profile…</p>}
+      {!me && !error && <LoadingState>Loading profile…</LoadingState>}
       {me &&
         (scheduleView && me.verificationStatus === "VERIFIED" ? (
           route === "#company-calendar" ? (
@@ -148,16 +149,23 @@ export default function Company({ route, api }) {
                 <a href="#company-profile">Review your profile</a>
               </p>
             ) : (
-              !list && !error && <p>Loading requests…</p>
+              !list && !error && <LoadingState>Loading requests…</LoadingState>
             )}
             {list && (
               <>
-                <Summary api={api} total={list.page.totalElements}/>
+                <Summary api={api} total={list.page.totalElements} />
+                {!list.content.length && (
+                  <EmptyState>
+                    New customer requests will appear here.
+                  </EmptyState>
+                )}
                 {list.content.map((item) => (
                   <article className="panel" key={item.requestId}>
                     <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                      <Badge status={item.status}/>
-                      <a href={"#company-requests/"+item.requestId}>View installation →</a>
+                      <Badge status={item.status} />
+                      <a href={"#company-requests/" + item.requestId}>
+                        View installation →
+                      </a>
                     </div>
                     <h2 className="h5 fw-bold">
                       #{item.requestId} · {item.chargerType} charger

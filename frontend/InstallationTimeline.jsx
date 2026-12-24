@@ -1,3 +1,11 @@
+import { StatusBadge, SummaryCard } from "./components/UI";
+import { ClipboardList, CalendarDays, Wrench, CircleCheck } from "lucide-react";
+const icons = {
+  ALL: ClipboardList,
+  SCHEDULED: CalendarDays,
+  IN_PROGRESS: Wrench,
+  COMPLETED: CircleCheck,
+};
 import React, { useState, useEffect } from "react";
 const labels = {
   PENDING: "Pending",
@@ -8,22 +16,7 @@ const labels = {
   IN_PROGRESS: "In progress",
   COMPLETED: "Completed",
 };
-export function Badge({ status }) {
-  const color =
-    {
-      PENDING: "warning",
-      ACCEPTED: "primary",
-      REJECTED: "danger",
-      SCHEDULED: "info",
-      IN_PROGRESS: "primary",
-      COMPLETED: "success",
-    }[status] || "secondary";
-  return (
-    <span className={"badge rounded-pill text-bg-" + color}>
-      {labels[status] || status}
-    </span>
-  );
-}
+export { StatusBadge as Badge };
 const stages = ["SCHEDULED", "IN_PROGRESS", "COMPLETED"];
 export function Summary({ api, total }) {
   const [counts, setCounts] = useState({});
@@ -50,14 +43,12 @@ export function Summary({ api, total }) {
   return (
     <div className="row g-2 my-3">
       {["ALL", ...stages].map((s) => (
-        <div className="col-6 col-md-3" key={s}>
-          <div className="rounded-3 border p-3 bg-white h-100">
-            {labels[s] || "All requests"}
-            <strong className="d-block fs-5 text-success">
-              {s === "ALL" ? total : (counts[s] ?? "…")}
-            </strong>
-          </div>
-        </div>
+        <SummaryCard
+          key={s}
+          icon={icons[s]}
+          label={labels[s] || "All requests"}
+          value={s === "ALL" ? total : (counts[s] ?? "…")}
+        />
       ))}
     </div>
   );
