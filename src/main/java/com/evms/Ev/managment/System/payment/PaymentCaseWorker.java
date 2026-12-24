@@ -19,11 +19,8 @@ class PaymentCaseWorker {
     @Scheduled(fixedDelay = 30000)
     void process() {
         var resolved = jdbc.sql("""
-                SELECT case_id FROM payment_cases c WHERE closed_at IS NULL AND (
-                  (kind='ORDER' AND EXISTS (SELECT 1 FROM payment_orders o WHERE o.receipt=c.receipt AND o.state='PAID'))
-                  OR (kind='REFUND' AND EXISTS (SELECT 1 FROM refunds r WHERE r.receipt=c.receipt
-                    AND r.gateway_refund_id IS NOT NULL AND r.state IN ('PROCESSED','FAILED'))))
-                ORDER BY case_id LIMIT 50
+                SELECT c.case_id FROM payment_cases c JOIN verified_case_outcomes v USING(case_id)
+                WHERE c.status='INVESTIGATING' AND c.reopened_at IS NULL ORDER BY c.case_id LIMIT 50
                 """).query(Long.class).list();
         resolved.forEach(cases::close);
         if (!gateway.enabled()) {

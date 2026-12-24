@@ -47,6 +47,20 @@ class PaymentCaseController {
         cases.update(id, account(jwt), null);
     }
 
+    record Decision(@NotBlank @Size(max = 1000) String reason) {}
+
+    @GetMapping("/{id}")
+    public PaymentCases.CaseRow detail(@PathVariable long id) {
+        return cases.detail(id);
+    }
+
+    @PostMapping("/{id}/{action:resolve|escalate|merchant-review|reopen|resume}")
+    public PaymentCases.CaseRow decide(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
+            @PathVariable String action, @Valid @RequestBody Decision decision) {
+        var command = PaymentCases.Action.valueOf(action.replace('-', '_').toUpperCase(java.util.Locale.ROOT));
+        return cases.decide(id, account(jwt), command, decision.reason().strip());
+    }
+
     private static long account(Jwt jwt) {
         return jwt.<Number>getClaim("accountId").longValue();
     }

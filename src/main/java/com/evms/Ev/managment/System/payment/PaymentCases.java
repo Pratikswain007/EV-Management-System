@@ -16,8 +16,11 @@ class PaymentCases {
     private final JdbcClient jdbc;
 
     record CaseRow(long caseId, String kind, String receipt, long adminId, String initialReason,
-            LocalDateTime claimedAt, LocalDateTime closedAt, LocalDateTime recheckAfter, long generation) {}
-    record Entry(long entryId, Long adminId, String action, String note, LocalDateTime recordedAt) {}
+            LocalDateTime claimedAt, LocalDateTime closedAt, LocalDateTime recheckAfter, long generation,
+            String status, String resolutionType, String resolutionReason, Long resolvedBy,
+            Long reopenedBy, LocalDateTime reopenedAt) {}
+    record Entry(long entryId, Long adminId, String action, String note, LocalDateTime recordedAt,
+            String previousStatus, String newStatus, String outcome, String kind, String receipt) {}
 
     @Transactional
     public CaseRow claim(String kind, String receipt, long admin) {
@@ -36,7 +39,7 @@ class PaymentCases {
         owner(row, admin);
         if (jdbc.sql("SELECT COUNT(*) FROM payment_case_history WHERE case_id=? FOR UPDATE")
                 .param(row.caseId()).query(Long.class).single() == 0) {
-            log(row.caseId(), admin, "CLAIMED", null);
+            log(row, admin, "CLAIMED", row.initialReason(), row.status(), null);
         }
         return row;
     }
@@ -60,7 +63,8 @@ class PaymentCases {
     List<Entry> history(long id, int page, int size) {
         jdbc.sql("SELECT case_id FROM payment_cases WHERE case_id=?").param(id).query(Long.class)
                 .optional().orElseThrow(PaymentCases::missing);
-        return jdbc.sql("SELECT * FROM payment_case_history WHERE case_id=? ORDER BY entry_id DESC LIMIT ? OFFSET ?")
+        return jdbc.sql("SELECT h.*, c.kind, c.receipt FROM payment_case_history h JOIN payment_cases c USING(case_id) "
+                + "WHERE h.case_id=? ORDER BY entry_id DESC LIMIT ? OFFSET ?")
                 .params(id, size, (long) page * size).query(Entry.class).list();
     }
 
@@ -71,10 +75,10 @@ class PaymentCases {
             throw PaymentLedger.conflict("This investigation is closed.");
         }
         if (note != null) {
-            log(id, admin, "NOTE", note.strip());
+            log(row, admin, "NOTE", note.strip(), row.status(), null);
         } else if (row.recheckAfter() == null) {
             jdbc.sql("UPDATE payment_cases SET recheck_after=UTC_TIMESTAMP(6) WHERE case_id=?").param(id).update();
-            log(id, admin, "RECHECK_REQUESTED", null);
+            log(row, admin, "RECHECK_REQUESTED", null, row.status(), null);
         }
     }
 
@@ -92,22 +96,68 @@ class PaymentCases {
         var row = lock(lease.caseId());
         if (row.closedAt() == null && row.generation() == lease.generation()) {
             jdbc.sql("UPDATE payment_cases SET recheck_after=NULL WHERE case_id=?").param(row.caseId()).update();
-            log(row.caseId(), null, result, null);
+            log(row, null, result, null, row.status(), null);
         }
     }
 
     @Transactional
     public void close(long id) {
-        int changed = jdbc.sql("""
-                UPDATE payment_cases c SET closed_at=UTC_TIMESTAMP(6),recheck_after=NULL
-                WHERE case_id=? AND closed_at IS NULL AND (
-                  (kind='ORDER' AND EXISTS (SELECT 1 FROM payment_orders o WHERE o.receipt=c.receipt AND o.state='PAID'))
-                  OR (kind='REFUND' AND EXISTS (SELECT 1 FROM refunds r WHERE r.receipt=c.receipt
-                    AND r.gateway_refund_id IS NOT NULL AND r.state IN ('PROCESSED','FAILED'))))
-                """).param(id).update();
-        if (changed == 1) {
-            log(id, null, "CLOSED_VERIFIED", null);
+        var row = lock(id);
+        if ("INVESTIGATING".equals(row.status()) && row.reopenedAt() == null) {
+            resolve(row, null, "Verified automatically from the payment ledger");
         }
+    }
+
+    CaseRow detail(long id) {
+        return jdbc.sql("SELECT * FROM payment_cases WHERE case_id=?").param(id)
+                .query(CaseRow.class).optional().orElseThrow(PaymentCases::missing);
+    }
+
+    enum Action { RESOLVE, ESCALATE, MERCHANT_REVIEW, REOPEN, RESUME }
+
+    @Transactional
+    public CaseRow decide(long id, long admin, Action action, String reason) {
+        var row = owner(lock(id), admin);
+        if ((row.closedAt() != null) != (action == Action.REOPEN)) {
+            throw PaymentLedger.conflict("Only a resolved case can be reopened. Reopen it before further actions.");
+        }
+        if (action == Action.RESOLVE) {
+            resolve(row, admin, reason);
+        } else {
+            String next = switch (action) {
+                case ESCALATE -> "ESCALATED";
+                case MERCHANT_REVIEW -> "MERCHANT_REVIEW";
+                case RESUME -> "INVESTIGATING";
+                case REOPEN -> "REOPENED";
+                default -> throw new IllegalStateException();
+            };
+            if (next.equals(row.status())) {
+                throw PaymentLedger.conflict("Case already has this status.");
+            }
+            if (action == Action.REOPEN) {
+                jdbc.sql("""
+                        UPDATE payment_cases SET status=?, closed_at=NULL, resolution_type=NULL,
+                            resolution_reason=NULL, resolved_by=NULL, reopened_by=?, reopened_at=UTC_TIMESTAMP(6)
+                        WHERE case_id=?
+                        """).params(next, admin, id).update();
+            } else {
+                jdbc.sql("UPDATE payment_cases SET status=? WHERE case_id=?").params(next, id).update();
+            }
+            log(row, admin, action.name(), reason, next, null);
+        }
+        return lock(id);
+    }
+
+    private void resolve(CaseRow row, Long admin, String reason) {
+        String outcome = jdbc.sql("SELECT outcome FROM verified_case_outcomes WHERE case_id=?")
+                .param(row.caseId()).query(String.class).optional().orElseThrow(
+                        () -> PaymentLedger.conflict("The ledger has no verified final outcome."));
+        jdbc.sql("""
+                UPDATE payment_cases SET status='RESOLVED', closed_at=UTC_TIMESTAMP(6),
+                    resolution_type=?, resolution_reason=?, resolved_by=?, recheck_after=NULL,
+                    generation=generation+1 WHERE case_id=?
+                """).params(outcome, reason, admin, row.caseId()).update();
+        log(row, admin, "CLOSED_VERIFIED", reason, "RESOLVED", outcome);
     }
 
     private CaseRow lock(long id) {
@@ -115,8 +165,11 @@ class PaymentCases {
                 .query(CaseRow.class).optional().orElseThrow(PaymentCases::missing);
     }
 
-    private void log(long id, Long admin, String action, String note) {
-        jdbc.sql("INSERT INTO payment_case_history(case_id,admin_id,action,note) VALUES (?,?,?,?)")
-                .params(id, admin, action, note).update();
+    private void log(CaseRow row, Long admin, String action, String note, String next, String outcome) {
+        jdbc.sql("""
+                INSERT INTO payment_case_history(case_id,admin_id,action,note,previous_status,new_status,outcome)
+                VALUES (?,?,?,?,?,?,?)
+                """).params(row.caseId(), admin, action, note, "CLAIMED".equals(action) ? "OPEN" : row.status(),
+                        next, outcome).update();
     }
 }
