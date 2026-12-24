@@ -1,3 +1,9 @@
+import {
+  PageHeader,
+  LoadingState,
+  EmptyState,
+  ErrorState,
+} from "./components/UI";
 import { Badge, Summary } from "./InstallationTimeline";
 import Actions from "./Actions";
 import React, { useState, useEffect, useRef } from "react";
@@ -53,7 +59,7 @@ function Booking({ installer, back, api }) {
       <button type="button" className="btn px-0" disabled={busy} onClick={back}>
         ← Back to results
       </button>
-      <h1>Request installation</h1>
+      <PageHeader>Request installation</PageHeader>
       <p>{installer.companyName}</p>
       <fieldset disabled={busy}>
         <Field
@@ -139,7 +145,7 @@ export default function Portal({ route, api }) {
           Installation request submitted.
         </div>
       )}
-      <h1>{search ? "Find installers" : "My requests"}</h1>
+      <PageHeader>{search ? "Find installers" : "My requests"}</PageHeader>
       {search ? (
         <form
           className="panel"
@@ -158,28 +164,20 @@ export default function Portal({ route, api }) {
         </a>
       )}
       {error ? (
-        <div role="alert" className="alert alert-danger mt-3">
-          {error}{" "}
-          <button className="btn" onClick={() => reload(refresh + 1)}>
-            Retry
-          </button>
-        </div>
+        <ErrorState retry={() => reload(refresh + 1)}>{error}</ErrorState>
       ) : (
-        !result &&
-        (filters || !search) && (
-          <p className="mt-4" role="status">
-            Loading…
-          </p>
-        )
+        !result && (filters || !search) && <LoadingState>Loading…</LoadingState>
       )}
       {result?.content.length === 0 && (
-        <p className="mt-4">
+        <EmptyState>
           {search
             ? "No verified installers found. Check the city and state."
             : "You have no installation requests yet."}
-        </p>
+        </EmptyState>
       )}
-      {!search && result && <Summary api={api} total={result.page.totalElements} />}
+      {!search && result && (
+        <Summary api={api} total={result.page.totalElements} />
+      )}
       {result?.content.map((item) => (
         <article className="panel" key={item.requestId ?? item.companyId}>
           <h2 className="h5 fw-bold">{item.companyName}</h2>
@@ -199,9 +197,14 @@ export default function Portal({ route, api }) {
           ) : (
             <>
               <strong>
-                #{item.requestId} · {item.chargerType} charger · <Badge status={item.status}/>
+                #{item.requestId} · {item.chargerType} charger ·{" "}
+                <Badge status={item.status} />
               </strong>
-              <div><a href={"#requests/"+item.requestId}>View details and progress →</a></div>
+              <div>
+                <a href={"#requests/" + item.requestId}>
+                  View details and progress →
+                </a>
+              </div>
               <div>{item.installationAddress}</div>
               {item.quotation && (
                 <div>
