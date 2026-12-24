@@ -20,6 +20,7 @@ import Admin from "./Admin";
 import RequestDetails from "./RequestDetails";
 import { CustomerProfile } from "./Account";
 import { Theme, ThemeButton } from "./components/Theme";
+import Dashboard from "./Dashboard";
 function Logo() {
   return (
     <strong className="logo">
@@ -30,6 +31,7 @@ function Logo() {
 }
 
 function Auth({ company, admin, register, login, message }) {
+  const isRegister = !admin && register;
   const [visible, show] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,7 +44,7 @@ function Auth({ company, admin, register, login, message }) {
         body,
         role: admin ? "admin" : company ? "company" : "customer",
       });
-      if (register)
+      if (isRegister)
         location.hash = company ? "company-registered" : "registered";
       else if (data.accessToken) login(data.accessToken);
       else throw new Error("Sign-in failed. Please try again.");
@@ -84,14 +86,20 @@ function Auth({ company, admin, register, login, message }) {
           <small>
             {admin ? "ADMIN" : company ? "COMPANY" : "CUSTOMER"} PORTAL
           </small>
-          <h1>{register ? "Create account" : "Welcome back"}</h1>
+          <h1>{isRegister ? "Create account" : "Welcome back"}</h1>
           <p>
-            {register
+            {isRegister
               ? "Enter your details to get started."
               : admin
                 ? "Sign in to review accounts and verifications."
                 : "Sign in to manage your installations."}
           </p>
+          {admin && (
+            <div className="alert alert-secondary" role="note">
+              Admin accounts are provisioned by the system. Use your assigned
+              email and password to sign in.
+            </div>
+          )}
           {message && (
             <div role="status" className="alert alert-info">
               {message}
@@ -145,12 +153,12 @@ function Auth({ company, admin, register, login, message }) {
               id="password"
               name="password"
               type={visible ? "text" : "password"}
-              autoComplete={register ? "new-password" : "current-password"}
+              autoComplete={isRegister ? "new-password" : "current-password"}
               placeholder={
-                register ? "At least 8 characters" : "Enter your password"
+                isRegister ? "At least 8 characters" : "Enter your password"
               }
               required
-              minLength={register ? 8 : 1}
+              minLength={isRegister ? 8 : 1}
               maxLength="128"
             />
             <button
@@ -167,19 +175,19 @@ function Auth({ company, admin, register, login, message }) {
             </div>
           )}
           <button className="btn btn-success w-100 mt-4" disabled={busy}>
-            {busy ? "Please wait…" : register ? "Create account" : "Sign in"}{" "}
+            {busy ? "Please wait…" : isRegister ? "Create account" : "Sign in"}{" "}
             <ArrowRight size={19} />
           </button>
           {!admin && (
             <p className="text-center mt-4">
-              {register ? "Already have an account?" : "New to EVMS?"}{" "}
+              {isRegister ? "Already have an account?" : "New to EVMS?"}{" "}
               <a
                 href={
                   (company ? "#company-" : "#") +
-                  (register ? "login" : "register")
+                  (isRegister ? "login" : "register")
                 }
               >
-                {register ? "Sign in" : "Create an account"}
+                {isRegister ? "Sign in" : "Create an account"}
               </a>
             </p>
           )}
@@ -219,17 +227,20 @@ function App() {
 }
 const links = {
   customer: [
+    ["dashboard", "Dashboard"],
     ["requests", "My requests"],
     ["installers", "Find installers"],
     ["profile", "My profile"],
   ],
   company: [
+    ["company-dashboard", "Dashboard"],
     ["company-requests", "Requests"],
     ["company-calendar", "Calendar"],
     ["company-technicians", "Technicians"],
     ["company-profile", "Company profile"],
   ],
   admin: [
+    ["admin-dashboard", "Dashboard"],
     ["admin-companies", "Companies"],
     ["admin-customers", "Customers"],
     ["admin-profile", "Admin profile"],
@@ -272,7 +283,10 @@ function Navigation({ role, route, logout }) {
   );
 }
 function Session({ storage, role, route }) {
-  const PortalView = /^#(company-)?requests\/[1-9]\d*$/.test(route)
+  const dashboard = route === "#dashboard" || route === "#company-dashboard" || route === "#admin-dashboard";
+  const PortalView = dashboard
+    ? Dashboard
+    : /^#(company-)?requests\/[1-9]\d*$/.test(route)
     ? RequestDetails
     : route === "#profile"
       ? CustomerProfile
@@ -288,10 +302,10 @@ function Session({ storage, role, route }) {
     setToken(value);
     location.hash =
       role === "admin"
-        ? "admin-companies"
+        ? "admin-dashboard"
         : role === "company"
-          ? "company-requests"
-          : "requests";
+          ? "company-dashboard"
+          : "dashboard";
   }
   function logout(expired = false) {
     if (sessionStorage.getItem(storage) !== token) return;
@@ -323,6 +337,7 @@ function Session({ storage, role, route }) {
       <Navigation role={role} route={route} logout={logout} />
       <PortalView
         route={route}
+        role={role}
         api={async (path, options) => {
           try {
             return await request(path, { ...options, token, role });

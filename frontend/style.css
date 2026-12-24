@@ -345,6 +345,13 @@ a:hover {
   color: var(--dark);
   overflow-wrap: anywhere;
 }
+.dashboard-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.dashboard-notice, .dashboard-callout { display: flex; align-items: center; gap: .8rem; }
+.dashboard-notice { padding: .9rem 1rem; margin-top: 1rem; border-radius: var(--control); background: var(--tint); color: var(--dark); }
+.dashboard-notice a { margin-left: auto; }
+.dashboard-list { margin-top: 1rem; }
+.dashboard-list-item { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .9rem 0; border-top: 1px solid var(--line); }
+.dashboard-list-item:first-child { border-top: 0; }
 .feedback {
   justify-content: center;
   padding: var(--inset);
@@ -385,6 +392,10 @@ a:hover {
   }
 }
 @media (max-width: 520px) {
+  .dashboard-heading { display: block; }
+  .dashboard-heading .btn { margin-top: .5rem; }
+  .dashboard-notice { align-items: flex-start; flex-wrap: wrap; }
+  .dashboard-notice a { margin-left: 0; width: 100%; }
   .topbar {
     gap: 0.25rem;
     padding: 0.65rem;
