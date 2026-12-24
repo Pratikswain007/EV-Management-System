@@ -6,6 +6,10 @@ import com.evms.Ev.managment.System.installation.enums.InstallationStatus;
 import com.evms.Ev.managment.System.installation.service.CompanyInstallationService;
 import com.evms.Ev.managment.System.installation.service.CustomerInstallationService;
 import com.evms.Ev.managment.System.payment.PaymentBalances;
+import com.evms.Ev.managment.System.installation.mapper.InstallationRequestMapper;
+import com.evms.Ev.managment.System.installation.repository.InstallationRequestRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.time.*;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -25,6 +29,24 @@ public class InstallationTracking {
     private final CompanyInstallationService companies;
     private final JdbcTemplate db;
     private final PaymentBalances balances;
+    private final InstallationRequestRepository requests;
+
+    public record AdminTimeline(long requestId, InstallationStatus currentStatus, List<Event> events) {}
+
+    @Transactional
+    public AdminTimeline adminTimeline(Jwt jwt, long id) {
+        if (!"ADMIN".equals(jwt.getClaimAsString("accountType"))) {
+            throw new AccessDeniedException("Administrator required");
+        }
+        var request = requests.findById(id).map(InstallationRequestMapper::toResponse)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        var events = new ArrayList<Event>();
+        history(request, billing(id), events);
+        events.sort(Comparator.comparing(Event::occurredAt));
+        db.update("INSERT INTO admin_timeline_access(admin_id,request_id) VALUES (?,?)",
+                jwt.<Number>getClaim("accountId").longValue(), id);
+        return new AdminTimeline(id, request.status(), List.copyOf(events));
+    }
 
     public record Event(String type, Instant occurredAt, Integer attemptNumber, Integer reportVersion) {}
     public record Timeline(Progress progress, List<Event> events) {}
