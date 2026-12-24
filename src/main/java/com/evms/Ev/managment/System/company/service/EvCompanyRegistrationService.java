@@ -1,5 +1,7 @@
 package com.evms.Ev.managment.System.company.service;
 
+import com.evms.Ev.managment.System.notification.NotificationEvents;
+
 import java.util.Locale;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,11 +23,13 @@ import jakarta.validation.constraints.NotNull;
 @Service
 @Validated
 public class EvCompanyRegistrationService {
+    private final NotificationEvents events;
 
     private final EvCompanyRepository repository;
     private final PasswordEncoder passwordEncoder;
 
-    public EvCompanyRegistrationService(EvCompanyRepository repository, PasswordEncoder passwordEncoder) {
+    public EvCompanyRegistrationService(NotificationEvents events, EvCompanyRepository repository, PasswordEncoder passwordEncoder) {
+        this.events = events;
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
     }
@@ -65,7 +69,9 @@ public class EvCompanyRegistrationService {
         }
 
         try {
-            return EvCompanyMapper.toResponse(repository.saveAndFlush(account));
+            repository.saveAndFlush(account);
+            events.registered(account.getCompanyId());
+            return EvCompanyMapper.toResponse(account);
         } catch (DataIntegrityViolationException failure) {
             throw DuplicateAccountException.translateOnInsert(failure);
         }

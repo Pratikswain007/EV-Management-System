@@ -1,5 +1,7 @@
 package com.evms.Ev.managment.System.admin.service;
 
+import com.evms.Ev.managment.System.notification.NotificationEvents;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -17,10 +19,12 @@ import com.evms.Ev.managment.System.company.repository.EvCompanyRepository;
 @Service
 @Transactional(readOnly = true)
 public class AdminCompanyService {
+    private final NotificationEvents events;
 
     private final EvCompanyRepository companies;
 
-    public AdminCompanyService(EvCompanyRepository companies) {
+    public AdminCompanyService(NotificationEvents events, EvCompanyRepository companies) {
+        this.events = events;
         this.companies = companies;
     }
 
@@ -74,6 +78,7 @@ public class AdminCompanyService {
                     "Cannot change company verification from " + company.getVerificationStatus() + " to " + target + ".");
         }
         company.setVerificationStatus(target);
+        events.record("EV_COMPANY:" + company.getCompanyId(), "VERIFICATION_" + target, "COMPANY", company.getCompanyId());
         companies.flush();
         return EvCompanyMapper.toResponse(company);
     }

@@ -1,5 +1,7 @@
 package com.evms.Ev.managment.System.invoice;
 
+import com.evms.Ev.managment.System.notification.NotificationEvents;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -26,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class InvoiceService {
+    private final NotificationEvents events;
     private static final ZoneId BILLING_ZONE = ZoneId.of("Asia/Kolkata");
     private final CompanyInstallationAccess access;
     private final CompletionReportRepository reports;
@@ -70,6 +73,7 @@ public class InvoiceService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid due date on or after issue.");
         }
         invoice.issue(today, dueDate);
+        events.record("CUSTOMER:" + invoice.getCustomerId(), "INVOICE_ISSUED", "INVOICE", id);
         return InvoiceResponse.from(invoice, today, PaymentBalances.Totals.ZERO);
     }
 
