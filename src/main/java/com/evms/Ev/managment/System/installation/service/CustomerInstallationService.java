@@ -1,5 +1,7 @@
 package com.evms.Ev.managment.System.installation.service;
 
+import com.evms.Ev.managment.System.notification.NotificationEvents;
+
 import java.time.LocalDate;
 import java.util.Objects;
 
@@ -28,14 +30,16 @@ import com.evms.Ev.managment.System.installation.repository.InstallationRequestR
 @Service
 @Transactional(readOnly = true)
 public class CustomerInstallationService {
+    private final NotificationEvents events;
 
     private final CustomerRepository customers;
     private final EvCompanyRepository companies;
     private final InstallationRequestRepository requests;
     private final InstallationAttemptRepository attempts;
 
-    public CustomerInstallationService(CustomerRepository customers, EvCompanyRepository companies,
+    public CustomerInstallationService(NotificationEvents events, CustomerRepository customers, EvCompanyRepository companies,
             InstallationRequestRepository requests, InstallationAttemptRepository attempts) {
+        this.events = events;
         this.attempts = attempts;
         this.customers = customers;
         this.companies = companies;
@@ -77,7 +81,9 @@ public class CustomerInstallationService {
         }
 
         var request = InstallationRequestMapper.create(customer, company, input, key);
-        return new Submission(InstallationRequestMapper.toResponse(requests.saveAndFlush(request)), true);
+        requests.saveAndFlush(request);
+        events.installation(request.getRequestId(), false, "REQUEST_CREATED");
+        return new Submission(InstallationRequestMapper.toResponse(request), true);
     }
 
     public Page<InstallationAttemptResponse> history(long accountId, long id, Pageable pageable) {
@@ -112,6 +118,7 @@ public class CustomerInstallationService {
         }
         request.cancel(reason);
         requests.flush();
+        events.installation(request.getRequestId(), false, "REQUEST_CANCELLED");
         return InstallationRequestMapper.toResponse(request);
     }
 
@@ -144,6 +151,7 @@ public class CustomerInstallationService {
             quote.reject(reason);
         }
         requests.flush();
+        events.installation(request.getRequestId(), false, "QUOTATION_" + decision);
         return InstallationRequestMapper.toResponse(request);
     }
 
