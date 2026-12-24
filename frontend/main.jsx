@@ -320,9 +320,8 @@ function Session({ storage, role, route }) {
     );
   return (
     <div className="container py-4">
-      <Navigation key={route} role={role} route={route} logout={logout} />
+      <Navigation role={role} route={route} logout={logout} />
       <PortalView
-        key={route}
         route={route}
         api={async (path, options) => {
           try {
