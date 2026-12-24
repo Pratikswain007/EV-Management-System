@@ -1,5 +1,7 @@
 package com.evms.Ev.managment.System.installation.service;
 
+import com.evms.Ev.managment.System.notification.NotificationEvents;
+
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -28,14 +30,16 @@ import com.evms.Ev.managment.System.installation.repository.InstallationRequestR
 @Service
 @Transactional(readOnly = true)
 public class CompanyInstallationService {
+    private final NotificationEvents events;
 
     private final CompanyInstallationAccess access;
     private final InstallationRequestRepository requests;
 
     private final InstallationAttemptRepository attempts;
 
-    public CompanyInstallationService(CompanyInstallationAccess access, InstallationRequestRepository requests,
+    public CompanyInstallationService(NotificationEvents events, CompanyInstallationAccess access, InstallationRequestRepository requests,
             InstallationAttemptRepository attempts) {
+        this.events = events;
         this.attempts = attempts;
         this.access = access;
         this.requests = requests;
@@ -72,6 +76,7 @@ public class CompanyInstallationService {
             requirePending(request);
             request.accept();
             requests.flush();
+            events.installation(request.getRequestId(), true, "INSTALLATION_ACCEPTED");
         }
         return InstallationRequestMapper.toResponse(request);
     }
@@ -83,6 +88,7 @@ public class CompanyInstallationService {
             requirePending(request);
             request.reject(reason);
             requests.flush();
+            events.installation(request.getRequestId(), true, "INSTALLATION_REJECTED");
         }
         return InstallationRequestMapper.toResponse(request);
     }
@@ -100,6 +106,7 @@ public class CompanyInstallationService {
         if (request.getQuotation() == null) {
             request.issueQuotation(proposed);
             requests.flush();
+            events.installation(request.getRequestId(), true, "QUOTATION_ISSUED");
         } else if (!request.getQuotation().hasSamePrices(proposed)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An issued quotation cannot be replaced.");
         }
@@ -125,6 +132,7 @@ public class CompanyInstallationService {
         }
         request.start(nowUtc());
         requests.flush();
+        events.installation(request.getRequestId(), true, "INSTALLATION_STARTED");
         return InstallationRequestMapper.toResponse(request);
     }
 
@@ -144,6 +152,7 @@ public class CompanyInstallationService {
         attempts.save(new InstallationAttempt(request, AttemptOutcome.COMPLETED, now, null, null));
         request.complete(now);
         requests.flush();
+        events.installation(request.getRequestId(), true, "INSTALLATION_COMPLETED");
         return InstallationRequestMapper.toResponse(request);
     }
 
@@ -181,6 +190,7 @@ public class CompanyInstallationService {
         attempts.save(new InstallationAttempt(request, outcome, now, reason, remarks));
         request.closeUnsuccessfulVisit(target);
         requests.flush();
+        events.installation(request.getRequestId(), true, "INSTALLATION_" + outcome);
         return InstallationRequestMapper.toResponse(request);
     }
 

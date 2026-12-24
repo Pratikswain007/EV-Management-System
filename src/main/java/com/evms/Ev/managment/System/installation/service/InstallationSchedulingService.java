@@ -1,5 +1,7 @@
 package com.evms.Ev.managment.System.installation.service;
 
+import com.evms.Ev.managment.System.notification.NotificationEvents;
+
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -30,14 +32,16 @@ import com.evms.Ev.managment.System.installation.repository.TechnicianRepository
 @Service
 @Transactional(readOnly = true)
 public class InstallationSchedulingService {
+    private final NotificationEvents events;
 
     private final CompanyInstallationAccess access;
     private final InstallationRequestRepository requests;
     private final TechnicianRepository technicians;
     private final InstallationAttemptRepository attempts;
 
-    public InstallationSchedulingService(CompanyInstallationAccess access,
+    public InstallationSchedulingService(NotificationEvents events, CompanyInstallationAccess access,
             InstallationRequestRepository requests, TechnicianRepository technicians, InstallationAttemptRepository attempts) {
+        this.events = events;
         this.attempts = attempts;
         this.access = access;
         this.requests = requests;
@@ -96,6 +100,7 @@ public class InstallationSchedulingService {
         }
         request.schedule(start, end);
         requests.flush();
+        events.installation(request.getRequestId(), true, "SCHEDULE_UPDATED");
         return InstallationRequestMapper.toResponse(request);
     }
 
@@ -110,6 +115,7 @@ public class InstallationSchedulingService {
         requireAvailable(technician, id, request.getStartsAtUtc(), request.getEndsAtUtc());
         request.assignTechnician(technician);
         requests.flush();
+        events.installation(request.getRequestId(), true, "TECHNICIAN_ASSIGNED");
         return InstallationRequestMapper.toResponse(request);
     }
 
@@ -120,6 +126,7 @@ public class InstallationSchedulingService {
         if (request.getTechnician() != null) {
             request.assignTechnician(null);
             requests.flush();
+            events.installation(request.getRequestId(), true, "TECHNICIAN_UNASSIGNED");
         }
         return InstallationRequestMapper.toResponse(request);
     }

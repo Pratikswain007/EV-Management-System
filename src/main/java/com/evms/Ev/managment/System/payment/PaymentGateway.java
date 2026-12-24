@@ -16,6 +16,7 @@ interface PaymentGateway {
     List<Attempt> attempts(String orderId);
     Attempt verifyCheckout(String orderId, String paymentId, String signature);
     Refund refund(String paymentId, String receipt, long amount);
+    Optional<Refund> findRefund(String paymentId, String receipt);
     Refund fetchRefund(String refundId);
     Event verifyEvent(byte[] raw, String signature);
 }

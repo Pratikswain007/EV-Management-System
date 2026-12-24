@@ -19,6 +19,7 @@ import Company from "./Company";
 import Admin from "./Admin";
 import RequestDetails from "./RequestDetails";
 import { CustomerProfile } from "./Account";
+import { Theme, ThemeButton } from "./components/Theme";
 function Logo() {
   return (
     <strong className="logo">
@@ -56,26 +57,40 @@ function Auth({ company, admin, register, login, message }) {
       <section className="scene">
         <Logo />
         <div className="pitch">
-          {admin ? "Manage accounts," : company ? "Manage installations," : "Home charging,"}
+          {admin
+            ? "Manage accounts,"
+            : company
+              ? "Manage installations,"
+              : "Home charging,"}
           <br />
-          <span>{admin ? "from one place." : company ? "from one place." : "made simple."}</span>
+          <span>
+            {admin
+              ? "from one place."
+              : company
+                ? "from one place."
+                : "made simple."}
+          </span>
           <p>
             {admin
               ? "Review customers, companies and verification status."
               : company
-              ? "Review requests, issue quotes and plan visits."
-              : "Find a verified installer and track your EV charger installation from start to finish."}
+                ? "Review requests, issue quotes and plan visits."
+                : "Find a verified installer and track your EV charger installation from start to finish."}
           </p>
         </div>
       </section>
       <section className="entry">
         <form onSubmit={submit}>
-          <small>{admin ? "ADMIN" : company ? "COMPANY" : "CUSTOMER"} PORTAL</small>
+          <small>
+            {admin ? "ADMIN" : company ? "COMPANY" : "CUSTOMER"} PORTAL
+          </small>
           <h1>{register ? "Create account" : "Welcome back"}</h1>
           <p>
             {register
               ? "Enter your details to get started."
-              : "Sign in to manage your installations."}
+              : admin
+                ? "Sign in to review accounts and verifications."
+                : "Sign in to manage your installations."}
           </p>
           {message && (
             <div role="status" className="alert alert-info">
@@ -158,16 +173,27 @@ function Auth({ company, admin, register, login, message }) {
           {!admin && (
             <p className="text-center mt-4">
               {register ? "Already have an account?" : "New to EVMS?"}{" "}
-              <a href={(company ? "#company-" : "#") + (register ? "login" : "register")}>
+              <a
+                href={
+                  (company ? "#company-" : "#") +
+                  (register ? "login" : "register")
+                }
+              >
                 {register ? "Sign in" : "Create an account"}
               </a>
             </p>
           )}
           <p className="text-center">
-            <a href={admin ? "#login" : company ? "#login" : "#company-login"}>
+            <a href={admin || company ? "#login" : "#company-login"}>
               {admin ? "Customer" : company ? "Customer" : "Company"} sign in
             </a>
           </p>
+          {!admin && (
+            <p className="text-center">
+              <a href="#admin-login">Admin sign in</a>
+            </p>
+          )}
+          <div className="text-center"><ThemeButton /></div>
         </form>
       </section>
     </main>
@@ -186,26 +212,94 @@ function App() {
   const role = admin ? "admin" : company ? "company" : "customer";
   const storage = `evms-${role}-token`;
   return (
-    <Session key={storage} storage={storage} role={role} route={route} />
+    <Theme key={role} role={role}>
+      <Session key={storage} storage={storage} role={role} route={route} />
+    </Theme>
+  );
+}
+const links = {
+  customer: [
+    ["requests", "My requests"],
+    ["installers", "Find installers"],
+    ["profile", "My profile"],
+  ],
+  company: [
+    ["company-requests", "Requests"],
+    ["company-calendar", "Calendar"],
+    ["company-technicians", "Technicians"],
+    ["company-profile", "Company profile"],
+  ],
+  admin: [
+    ["admin-companies", "Companies"],
+    ["admin-customers", "Customers"],
+    ["admin-profile", "Admin profile"],
+  ],
+};
+function Navigation({ role, route, logout }) {
+  const [open, toggle] = useState(false);
+  const entries = links[role];
+  const active =
+    entries.find(([id]) => route.split("/")[0] === "#" + id) ?? entries[0];
+  return (
+    <header className="topbar">
+      <Logo />
+      <span className="role-name">{role}</span>
+      <button
+        className="btn menu-toggle"
+        aria-controls="pages"
+        aria-expanded={open}
+        onClick={() => toggle(!open)}
+      >
+        {open ? "Close" : "Menu"}
+      </button>
+      <nav id="pages" aria-label="Portal" className={open ? "expanded" : ""}>
+        {entries.map((entry) => (
+          <a
+            key={entry[0]}
+            href={"#" + entry[0]}
+            aria-current={entry === active ? "page" : undefined}
+            onClick={() => toggle(false)}
+          >
+            {entry[1]}
+          </a>
+        ))}
+        <ThemeButton />
+      </nav>
+      <button className="btn signout" onClick={() => logout()}>
+        <LogOut size={17} /> Sign out
+      </button>
+    </header>
   );
 }
 function Session({ storage, role, route }) {
-  const PortalView = /^#(company-)?requests\/[1-9]\d*$/.test(route) ? RequestDetails :
-    route === "#profile" ? CustomerProfile :
-    role === "admin" ? Admin : role === "company" ? Company : Portal;
+  const PortalView = /^#(company-)?requests\/[1-9]\d*$/.test(route)
+    ? RequestDetails
+    : route === "#profile"
+      ? CustomerProfile
+      : role === "admin"
+        ? Admin
+        : role === "company"
+          ? Company
+          : Portal;
   const [token, setToken] = useState(() => sessionStorage.getItem(storage));
 
   function login(value) {
     sessionStorage.setItem(storage, value);
     setToken(value);
-    location.hash = role === "admin" ? "admin-companies" : role === "company" ? "company-requests" : "requests";
+    location.hash =
+      role === "admin"
+        ? "admin-companies"
+        : role === "company"
+          ? "company-requests"
+          : "requests";
   }
   function logout(expired = false) {
     if (sessionStorage.getItem(storage) !== token) return;
     sessionStorage.removeItem(storage);
     setToken(null);
     location.hash =
-      (role === "admin" ? "admin-" : role === "company" ? "company-" : "") + (expired ? "expired" : "login");
+      (role === "admin" ? "admin-" : role === "company" ? "company-" : "") +
+      (expired ? "expired" : "login");
   }
   if (!token)
     return (
@@ -226,28 +320,7 @@ function Session({ storage, role, route }) {
     );
   return (
     <div className="container py-4">
-      <header className="d-flex gap-3 flex-wrap align-items-center mb-5">
-        <Logo />
-        {role === "admin" ? (
-          <><a href="#admin-companies">Companies</a><a href="#admin-customers">Customers</a><a href="#admin-profile">Admin profile</a></>
-        ) : role === "company" ? (
-          <>
-            <a href="#company-requests">Requests</a>
-            <a href="#company-calendar">Calendar</a>
-            <a href="#company-technicians">Technicians</a>
-            <a href="#company-profile">Company profile</a>
-          </>
-        ) : (
-          <>
-            <a href="#requests">My requests</a>
-            <a href="#installers">Find installers</a>
-            <a href="#profile">My profile</a>
-          </>
-        )}
-        <button className="btn ms-auto" onClick={() => logout()}>
-          <LogOut size={18} /> Sign out
-        </button>
-      </header>
+      <Navigation key={route} role={role} route={route} logout={logout} />
       <PortalView
         key={route}
         route={route}

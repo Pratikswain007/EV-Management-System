@@ -1,5 +1,7 @@
 package com.evms.Ev.managment.System.installation.service;
 
+import com.evms.Ev.managment.System.notification.NotificationEvents;
+
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -24,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class CompletionReportService {
+    private final NotificationEvents events;
 
     private final CompanyInstallationAccess access;
     private final InstallationRequestRepository requests;
@@ -69,6 +72,7 @@ public class CompletionReportService {
         } else if (input.reportVersion() != 1) {
             throw conflict("The first report must use version 1.");
         }
+        events.installation(id, true, "REPORT_AVAILABLE");
         return CompletionReportResponse.from(reports.save(new CompletionReport(id, input, nowUtc())));
     }
 
@@ -82,6 +86,7 @@ public class CompletionReportService {
             throw conflict("Both checks must pass before confirmation. Request a correction.");
         }
         report.confirm(reviewTime(report));
+        events.installation(id, false, "REPORT_CONFIRMED");
         return CompletionReportResponse.from(report);
     }
 
@@ -93,6 +98,7 @@ public class CompletionReportService {
             return CompletionReportResponse.from(report);
         }
         report.requestCorrection(feedback.strip(), reviewTime(report));
+        events.installation(id, false, "CORRECTION_REQUESTED");
         return CompletionReportResponse.from(report);
     }
 
