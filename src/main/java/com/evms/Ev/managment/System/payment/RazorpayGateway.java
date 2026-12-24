@@ -103,6 +103,26 @@ final class RazorpayGateway implements PaymentGateway {
                 Map.of("receipt", receipt, "amount", amount, "speed", "normal"), receipt));
     }
 
+    public Optional<Refund> findRefund(String paymentId, String receipt) {
+        // Bound each lookup. A missing match leaves the reservation unresolved.
+        for (int skip = 0; skip < 500; skip += 100) {
+            var page = items("payments/" + paymentId + "/refunds?count=100&skip=" + skip);
+            for (var node : page) {
+                if (receipt.equals(node.path("receipt").asString(""))) {
+                    var refund = refundData(node);
+                    if (!paymentId.equals(refund.paymentId())) {
+                        throw mismatch();
+                    }
+                    return Optional.of(refund);
+                }
+            }
+            if (page.size() < 100) {
+                break;
+            }
+        }
+        return Optional.empty();
+    }
+
     public Refund fetchRefund(String refundId) {
         return refundData(call("refunds/" + refundId, null, null));
     }
