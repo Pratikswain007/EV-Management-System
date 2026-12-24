@@ -19,6 +19,7 @@ import Company from "./Company";
 import Admin from "./Admin";
 import RequestDetails from "./RequestDetails";
 import { CustomerProfile } from "./Account";
+import { Theme, ThemeButton } from "./components/Theme";
 function Logo() {
   return (
     <strong className="logo">
@@ -192,6 +193,7 @@ function Auth({ company, admin, register, login, message }) {
               <a href="#admin-login">Admin sign in</a>
             </p>
           )}
+          <div className="text-center"><ThemeButton /></div>
         </form>
       </section>
     </main>
@@ -210,9 +212,9 @@ function App() {
   const role = admin ? "admin" : company ? "company" : "customer";
   const storage = `evms-${role}-token`;
   return (
-    <div className="app" data-role={role}>
+    <Theme key={role} role={role}>
       <Session key={storage} storage={storage} role={role} route={route} />
-    </div>
+    </Theme>
   );
 }
 const links = {
@@ -261,6 +263,7 @@ function Navigation({ role, route, logout }) {
             {entry[1]}
           </a>
         ))}
+        <ThemeButton />
       </nav>
       <button className="btn signout" onClick={() => logout()}>
         <LogOut size={17} /> Sign out

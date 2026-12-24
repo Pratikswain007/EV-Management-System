@@ -20,6 +20,10 @@ flowchart TD
 
 ## Changing colors
 
+Open **Theme color** on the sign-in page or in portal navigation. Choose a color and press **OK** to save it for this role in this browser. **Cancel** discards the preview. **Restore default** followed by **OK** removes the override. The defaults are customer green (#087559), company blue (#1769AA) and admin purple (#6F42C1).
+
+The Theme component stores each selection in localStorage under evms-theme-{role}. Buttons use the selected color and a contrasting text color. Links and headings use darker shades when needed. To change the built-in palette, edit --default-brand, --dark and --accent in style.css.
+
 Edit the matching data-role rule in style.css. Use --brand for links and primary actions, --dark for headings and hover states, and --accent for the logo and sign-in illustration heading. Tints and focus rings derive from --brand. Check contrast with white button labels and light page backgrounds. Shared typography, spacing, borders and shadows live in :root.
 
 ## Reusing dashboard components

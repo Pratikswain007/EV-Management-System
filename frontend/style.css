@@ -11,21 +11,22 @@
   --font: "Manrope Variable", sans-serif;
 }
 [data-role="customer"] {
-  --brand: #087559;
+  --default-brand: #087559;
   --dark: #073936;
   --accent: #a9fbc5;
 }
 [data-role="company"] {
-  --brand: #1769aa;
+  --default-brand: #1769aa;
   --dark: #123b5d;
   --accent: #a9d8ff;
 }
 [data-role="admin"] {
-  --brand: #6f42c1;
+  --default-brand: #6f42c1;
   --dark: #38205f;
   --accent: #d9c2ff;
 }
 .app {
+  --brand: var(--default-brand);
   --tint: color-mix(in srgb, var(--brand) 9%, white);
   --ring: color-mix(in srgb, var(--brand) 20%, transparent);
   min-height: 100dvh;
@@ -227,14 +228,17 @@ a:hover {
 
 .app .btn-success,
 .app .btn-outline-success {
-  --bs-btn-color: white;
-  --bs-btn-bg: var(--brand);
+  --bs-btn-color: var(--button-text, white);
+  --bs-btn-bg: var(--selected, var(--brand));
   --bs-btn-border-color: var(--brand);
+  --bs-btn-hover-color: white;
+  --bs-btn-active-color: white;
+  --bs-btn-disabled-color: var(--button-text, white);
   --bs-btn-hover-bg: var(--dark);
   --bs-btn-hover-border-color: var(--dark);
   --bs-btn-active-bg: var(--dark);
   --bs-btn-active-border-color: var(--dark);
-  --bs-btn-disabled-bg: var(--brand);
+  --bs-btn-disabled-bg: var(--selected, var(--brand));
   --bs-btn-disabled-border-color: var(--brand);
 }
 .app .btn-outline-success {
@@ -250,6 +254,25 @@ a:hover {
 .app :is(a, button):focus-visible {
   outline: 3px solid var(--brand);
   outline-offset: 3px;
+}
+.theme-dialog {
+  width: min(92vw, 390px);
+  padding: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+}
+.theme-dialog::backdrop { background: #10182880; }
+.theme-trigger { color: var(--brand); white-space: nowrap; }
+.theme-swatch {
+  display: inline-block;
+  width: .95rem;
+  height: .95rem;
+  border-radius: 50%;
+  border: 1px solid #0004;
+  background: var(--selected, var(--brand));
+  vertical-align: middle;
+  margin-right: .45rem;
 }
 .topbar,
 .topbar nav,
