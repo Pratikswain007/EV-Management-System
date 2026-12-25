@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class SupportService {
     private final JdbcTemplate db;
     private final NotificationEvents events;
+    private final ResponseDeadlines deadlines;
 
     public record Create(Long requestId, Long invoiceId, String category, String subject, String description) {}
     public record Message(String body) {}
@@ -25,7 +26,8 @@ public class SupportService {
     public record Priority(String value) {}
     public record Ticket(long id, long customerId, Long companyId, Long requestId, Long invoiceId,
             String category, String subject, String description, String priority, String status,
-            Long assignedAdminId, long version, LocalDateTime createdAt) {}
+            Long assignedAdminId, long version, LocalDateTime createdAt, LocalDateTime firstResponseDueAt,
+            LocalDateTime firstRespondedAt, LocalDateTime remindedAt, LocalDateTime breachedAt) {}
     public record Entry(long id, String authorType, String visibility, String body, LocalDateTime createdAt) {}
     public record History(long id, String actorType, String action, String previousStatus,
             String newStatus, String reason, LocalDateTime createdAt) {}
@@ -55,7 +57,11 @@ public class SupportService {
                 (Long)rs.getObject("invoice_id"),rs.getString("category"),rs.getString("subject"),
                 rs.getString("description"),rs.getString("priority"),rs.getString("status"),
                 (Long)rs.getObject("assigned_admin_id"),rs.getLong("version"),
-                rs.getObject("created_at_utc",LocalDateTime.class));
+                rs.getObject("created_at_utc",LocalDateTime.class),
+                rs.getObject("first_response_due_at",LocalDateTime.class),
+                rs.getObject("first_responded_at",LocalDateTime.class),
+                rs.getObject("reminded_at",LocalDateTime.class),
+                rs.getObject("breached_at",LocalDateTime.class));
     }
     private Ticket find(long id) {
         return db.query("SELECT * FROM support_tickets WHERE ticket_id=?",this::map,id)
@@ -157,6 +163,7 @@ public class SupportService {
             return t;
         }
         long id=holder.getKey().longValue();
+        deadlines.schedule(id,"MEDIUM");
         history(id,jwt,"CREATED",null,"OPEN",null);
         if(company!=null && !confidential(find(id))) events.record("EV_COMPANY:"+company,"TICKET_CREATED","TICKET",id);
         else notifyAdmins("TICKET_CREATED",id);
@@ -217,6 +224,7 @@ public class SupportService {
                 closed_at_utc=CASE WHEN ?='CLOSED' THEN UTC_TIMESTAMP(6) ELSE closed_at_utc END
                 WHERE ticket_id=? AND version=?
                 """,next,next,next,id,t.version())!=1) throw conflict("Ticket was updated");
+        if (next.equals("RESOLVED")) deadlines.respond(id);
         history(id,jwt,action,old,next,reason);
         notifyOther(jwt,t,"TICKET_"+next);
         if(next.equals("ESCALATED")) notifyAdmins("TICKET_ESCALATED",id);
@@ -243,14 +251,17 @@ public class SupportService {
     public Ticket priority(Jwt jwt,long id,String priority) {
         Ticket t=accessible(jwt,id);
         if(!role(jwt).equals("ADMIN")) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        if(!List.of("LOW","MEDIUM","HIGH","CRITICAL").contains(priority)) throw invalid("Invalid priority");
+        if(priority==null || !List.of("LOW","MEDIUM","HIGH","CRITICAL").contains(priority)) throw invalid("Invalid priority");
+        if (t.priority().equals(priority)) return t;
         if(db.update("UPDATE support_tickets SET priority=?,version=version+1,updated_at_utc=UTC_TIMESTAMP(6)"
                 +" WHERE ticket_id=? AND version=?",priority,id,t.version())!=1) throw conflict("Ticket was updated");
+        deadlines.schedule(id,priority);
         history(id,jwt,"PRIORITY_CHANGED",t.status(),t.status(),priority);
         return find(id);
     }
     @Transactional
     public Entry message(Jwt jwt,long id,String body,boolean internal) {
+        db.queryForList("SELECT ticket_id FROM support_tickets WHERE ticket_id=? FOR UPDATE",Long.class,id);
         Ticket t=accessible(jwt,id);
         text(body,3000,"message");
         if(List.of("CLOSED","RESOLVED").contains(t.status())) throw conflict("Ticket is closed for replies");
@@ -264,6 +275,7 @@ public class SupportService {
             statement.setString(4,visibility);statement.setString(5,body.trim());
             return statement;
         },holder);
+        if(!internal && !role(jwt).equals("CUSTOMER")) deadlines.respond(id);
         if(!internal) notifyOther(jwt,t,"TICKET_REPLIED");
         else if(role(jwt).equals("EV_COMPANY")) notifyAdmins("TICKET_INTERNAL_NOTE",id);
         return db.query("SELECT * FROM support_ticket_messages WHERE message_id=?",
