@@ -24,9 +24,11 @@ public class DashboardController {
             long reportsAwaitingConfirmation, long correctionsRequested) {}
     public record Visit(long requestId, Instant startsAt, boolean technicianAssigned) {}
     public record Receivables(long outstandingInvoices, BigDecimal outstandingInr) {}
-    public record Dashboard(Work work, List<Visit> nextVisits, Receivables billing, long unreadNotifications) {}
+    public record Dashboard(Work work, List<Visit> nextVisits, Receivables billing, long unreadNotifications,
+            long openTickets, long escalatedTickets, long resolvedTickets) {}
     public record AdminDashboard(Work work, long pendingVerifications, long openPaymentCases,
-            long escalatedCases, long orderExceptions, long refundExceptions, long unreadNotifications) {}
+            long escalatedCases, long orderExceptions, long refundExceptions, long unreadNotifications,
+            long openTickets, long escalatedTickets, long criticalTickets) {}
 
     @GetMapping("/api/customers/dashboard")
     @Transactional(readOnly = true)
@@ -48,7 +50,10 @@ public class DashboardController {
                 count("SELECT COUNT(*) FROM payment_cases WHERE status<>'RESOLVED'"),
                 count("SELECT COUNT(*) FROM payment_cases WHERE status='ESCALATED'"),
                 count("SELECT COUNT(*) FROM payment_review_queue WHERE kind='ORDER'"),
-                count("SELECT COUNT(*) FROM payment_review_queue WHERE kind='REFUND'"), unread(jwt));
+                count("SELECT COUNT(*) FROM payment_review_queue WHERE kind='REFUND'"), unread(jwt),
+                count("SELECT COUNT(*) FROM support_tickets WHERE status NOT IN ('CLOSED','RESOLVED')"),
+                count("SELECT COUNT(*) FROM support_tickets WHERE status='ESCALATED'"),
+                count("SELECT COUNT(*) FROM support_tickets WHERE priority='CRITICAL' AND status NOT IN ('CLOSED','RESOLVED')"));
     }
 
     @GetMapping("/api/admins/installation-requests/{id}/timeline")
@@ -77,7 +82,10 @@ public class DashboardController {
                     HAVING balance>0
                 ) due_invoices
                 """.formatted(column), (rs,n) -> new Receivables(rs.getLong(1), rs.getBigDecimal(2).setScale(2)), id);
-        return new Dashboard(work, visits, billing, unread(jwt));
+        return new Dashboard(work, visits, billing, unread(jwt),
+                count("SELECT COUNT(*) FROM support_tickets WHERE " + column + "=? AND status NOT IN ('CLOSED','RESOLVED')", id),
+                count("SELECT COUNT(*) FROM support_tickets WHERE " + column + "=? AND status='ESCALATED'", id),
+                count("SELECT COUNT(*) FROM support_tickets WHERE " + column + "=? AND status='RESOLVED'", id));
     }
 
     private Work work(String scope, Object... args) {
