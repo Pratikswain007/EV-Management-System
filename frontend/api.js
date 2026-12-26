@@ -11,13 +11,15 @@ export async function request(
   if (key) headers["Idempotency-Key"] = key;
   try {
     const { data, status } = await client.request({
-      url: (role === "admin" ? "admins/" : role === "company" ? "companies/" : "customers/") + path,
+      url: /^notifications([/?]|$)/.test(path)
+        ? path
+        : (role === "admin" ? "admins/" : role === "company" ? "companies/" : "customers/") + path,
       headers,
       method: method ?? (body ? "POST" : "GET"),
       data: body,
       signal,
     });
-    if (status === 204 && path === "me/password") return;
+    if (status === 204) return;
     if (!data || typeof data !== "object") {
       throw new Error("Unexpected response from the service.");
     }

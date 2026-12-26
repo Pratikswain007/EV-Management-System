@@ -1,3 +1,4 @@
+import { inboxRoute } from "./Notifications";
 import React, { useEffect, useState } from "react";
 import { Activity, AlertTriangle, CalendarDays, CheckCircle2, ClipboardList, CreditCard, FileCheck2, Users } from "lucide-react";
 import { EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge, SummaryCard } from "./components/UI";
@@ -74,7 +75,7 @@ export default function Dashboard({ role, api }) {
       {error && <ErrorState retry={() => reload((value) => value + 1)}>{error}</ErrorState>}
       {verification && <section className="panel" role="status"><h2 className="h5 fw-bold">Company verification required</h2><p>Your verification status is {verification.toLowerCase()}. Dashboard access becomes available after administrator approval.</p><a className="btn btn-outline-success" href="#company-profile">Review company profile</a></section>}
       {!data && !error && !verification && <LoadingState>Loading dashboard…</LoadingState>}
-      {data && <><div className="row g-3 mt-1">{details.cards.map(([key, label, icon]) => <SummaryCard key={key} icon={icon} label={label} value={number(data.work?.[key] ?? data[key])} />)}</div><div className="dashboard-notice"><Activity size={18} aria-hidden="true" /><span>{number(data.unreadNotifications)} unread notification(s)</span></div>{role === "admin" ? <AdminDetails data={data} /> : <CustomerCompanyDetails data={data} role={role} />}</>}
+      {data && <><div className="row g-3 mt-1">{details.cards.map(([key, label, icon]) => <SummaryCard key={key} icon={icon} label={label} value={number(data.work?.[key] ?? data[key])} />)}</div><div className="dashboard-notice"><Activity size={18} aria-hidden="true" /><span>{number(data.unreadNotifications)} unread {data.unreadNotifications === 1 ? 'notification' : 'notifications'}</span><a href={inboxRoute(role)}>Open inbox →</a></div>{role === "admin" ? <AdminDetails data={data} /> : <CustomerCompanyDetails data={data} role={role} />}</>}
     </main>
   );
 }
