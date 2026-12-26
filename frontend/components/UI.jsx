@@ -1,5 +1,25 @@
 import React from "react";
 import { Inbox, CircleAlert } from "lucide-react";
+
+export class PageBoundary extends React.Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main className="portal">
+        <PageHeader>Page unavailable</PageHeader>
+        <ErrorState retry={() => this.setState({ failed: false })}>
+          This page couldn’t load. Try again or choose another section.
+        </ErrorState>
+      </main>
+    );
+  }
+}
 export function PageHeader({ children }) {
   return <h1 className="page-heading">{children}</h1>;
 }
@@ -26,6 +46,19 @@ export function StatusBadge({ status }) {
       ACTIVE: "success",
       VERIFIED: "success",
       SUSPENDED: "danger",
+      FAILED: "danger",
+      OVERDUE: "danger",
+      MISSED: "warning",
+      CORRECTION_REQUESTED: "warning",
+      PENDING_CONFIRMATION: "warning",
+      UNPAID: "warning",
+      PARTIALLY_PAID: "info",
+      ISSUED: "primary",
+      ASSIGNED: "primary",
+      PAID: "success",
+      CAPTURED: "success",
+      CONFIRMED: "success",
+      REFUNDED: "info",
     }[status] || "secondary";
   return (
     <span

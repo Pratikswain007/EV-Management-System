@@ -11,7 +11,7 @@ import React, { useEffect, useState } from "react";
 function Pager({ page, setPage, totalPages }) {
   if (!totalPages || totalPages < 2) return null;
   return (
-    <nav className="d-flex gap-3 align-items-center mt-4">
+    <nav aria-label="Account pages" className="d-flex gap-3 align-items-center mt-4">
       <button
         className="btn btn-outline-secondary"
         disabled={!page}

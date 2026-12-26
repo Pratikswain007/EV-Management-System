@@ -33,7 +33,14 @@ function CustomerCompanyDetails({ data, role }) {
           </div>
         )}
       </section>
-      <section className="panel dashboard-callout"><CreditCard aria-hidden="true" /><div><h2 className="h5 fw-bold">Outstanding billing</h2><p className="mb-0">{data.billing?.outstandingInvoices || 0} invoice(s) require attention · INR {number(data.billing?.outstandingInr)}</p></div></section>
+      <section className="panel dashboard-callout">
+        <CreditCard aria-hidden="true" />
+        <div>
+          <h2 className="h5 fw-bold">Outstanding billing</h2>
+          <p>{data.billing.outstandingInvoices} outstanding · INR {number(data.billing.outstandingInr)}</p>
+          <a href={role === "company" ? "#company-invoices" : "#invoices"}>View invoices →</a>
+        </div>
+      </section>
     </>
   );
 }

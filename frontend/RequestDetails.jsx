@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import Timeline, { Badge, date } from "./InstallationTimeline";
 import Execution from "./InstallationExecution";
 import Actions from "./Actions";
+import Report from "./Report";
 export default function RequestDetails({ api, route }) {
   const company = route.startsWith("#company-");
   const id = route.split("/")[1];
@@ -109,6 +110,7 @@ export default function RequestDetails({ api, route }) {
             <h2 className="h5 fw-bold">Installation progress</h2>
             <Timeline item={item} />
           </section>
+          {item.status === "COMPLETED" && <Report api={api} company={company} id={id} />}
         </>
       )}
     </main>

@@ -38,7 +38,7 @@ function usePage(api, path, size = 10) {
   ) : !data ? (
     <p role="status">Loading…</p>
   ) : data.page.totalPages > 1 ? (
-    <nav className="my-3 d-flex align-items-center gap-2 flex-wrap">
+    <nav aria-label="Schedule pages" className="my-3 d-flex align-items-center gap-2 flex-wrap">
       <button
         type="button"
         className="btn btn-outline-secondary"
