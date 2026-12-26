@@ -27,10 +27,10 @@ public class DashboardController {
     public record Visit(long requestId, Instant startsAt, boolean technicianAssigned) {}
     public record Receivables(long outstandingInvoices, BigDecimal outstandingInr) {}
     public record Dashboard(Work work, List<Visit> nextVisits, Receivables billing, long unreadNotifications,
-            long openTickets, long escalatedTickets, long resolvedTickets, long overdueTickets) {}
+            long openTickets, long escalatedTickets, long resolvedTickets, long overdueTickets, long activeChargers) {}
     public record AdminDashboard(Work work, long pendingVerifications, long openPaymentCases,
             long escalatedCases, long orderExceptions, long refundExceptions, long unreadNotifications,
-            long openTickets, long escalatedTickets, long criticalTickets, long overdueTickets) {}
+            long openTickets, long escalatedTickets, long criticalTickets, long overdueTickets, long activeChargers) {}
 
     @GetMapping("/api/customers/dashboard")
     @Transactional(readOnly = true)
@@ -56,7 +56,8 @@ public class DashboardController {
                 count("SELECT COUNT(*) FROM support_tickets WHERE status NOT IN ('CLOSED','RESOLVED')"),
                 count("SELECT COUNT(*) FROM support_tickets WHERE status='ESCALATED'"),
                 count("SELECT COUNT(*) FROM support_tickets WHERE priority='CRITICAL' AND status NOT IN ('CLOSED','RESOLVED')"),
-                count("SELECT COUNT(*) FROM support_tickets WHERE " + OVERDUE));
+                count("SELECT COUNT(*) FROM support_tickets WHERE " + OVERDUE),
+                count("SELECT COUNT(*) FROM installed_chargers WHERE status='ACTIVE'"));
     }
 
     @GetMapping("/api/admins/installation-requests/{id}/timeline")
@@ -91,7 +92,9 @@ public class DashboardController {
                 count(tickets + "status NOT IN ('CLOSED','RESOLVED')", id),
                 count(tickets + "status='ESCALATED'", id),
                 count(tickets + "status='RESOLVED'", id),
-                count(tickets + OVERDUE, id));
+                count(tickets + OVERDUE, id),
+                count("SELECT COUNT(*) FROM installed_chargers a JOIN installation_requests r USING(request_id)"
+                        + " WHERE a.status='ACTIVE' AND r." + column + "=?", id));
     }
 
     private Work work(String scope, Object... args) {

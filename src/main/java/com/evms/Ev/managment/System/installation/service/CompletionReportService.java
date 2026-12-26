@@ -27,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 @Transactional(readOnly = true)
 public class CompletionReportService {
     private final NotificationEvents events;
+    private final com.evms.Ev.managment.System.charger.ChargerRegistry chargers;
 
     private final CompanyInstallationAccess access;
     private final InstallationRequestRepository requests;
@@ -86,6 +87,9 @@ public class CompletionReportService {
             throw conflict("Both checks must pass before confirmation. Request a correction.");
         }
         report.confirm(reviewTime(report));
+        // Flush the shared persistence context before the registry reads the confirmation via JDBC.
+        requests.flush();
+        chargers.register(id, "CUSTOMER:" + customerId);
         events.installation(id, false, "REPORT_CONFIRMED");
         return CompletionReportResponse.from(report);
     }
