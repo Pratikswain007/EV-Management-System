@@ -21,6 +21,7 @@ import RequestDetails from "./RequestDetails";
 import { CustomerProfile } from "./Account";
 import { Theme, ThemeButton } from "./components/Theme";
 import Dashboard from "./Dashboard";
+import Billing from "./Billing";
 import Notifications, { InboxBell, inboxRoute } from "./Notifications";
 function Logo() {
   return (
@@ -230,12 +231,14 @@ const links = {
   customer: [
     ["dashboard", "Dashboard"],
     ["requests", "My requests"],
+    ["invoices", "Invoices"],
     ["installers", "Find installers"],
     ["profile", "My profile"],
   ],
   company: [
     ["company-dashboard", "Dashboard"],
     ["company-requests", "Requests"],
+    ["company-invoices", "Invoices"],
     ["company-calendar", "Calendar"],
     ["company-technicians", "Technicians"],
     ["company-profile", "Company profile"],
@@ -286,7 +289,8 @@ function Navigation({ role, route, logout, api }) {
 }
 function Session({ storage, role, route }) {
   const dashboard = route === "#dashboard" || route === "#company-dashboard" || route === "#admin-dashboard";
-  const PortalView = route === inboxRoute(role) ? Notifications : dashboard
+  const billing = /^#(company-)?invoices(\/[1-9]\d*)?$/.test(route);
+  const PortalView = billing ? Billing : route === inboxRoute(role) ? Notifications : dashboard
     ? Dashboard
     : /^#(company-)?requests\/[1-9]\d*$/.test(route)
     ? RequestDetails

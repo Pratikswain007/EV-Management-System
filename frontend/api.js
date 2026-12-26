@@ -15,6 +15,7 @@ export async function request(
         ? path
         : (role === "admin" ? "admins/" : role === "company" ? "companies/" : "customers/") + path,
       headers,
+      responseType: /\/(pdf|receipt)$/.test(path) ? "blob" : "json",
       method: method ?? (body ? "POST" : "GET"),
       data: body,
       signal,
