@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequiredArgsConstructor
 public class DashboardController {
+    private static final String OVERDUE = "first_responded_at IS NULL AND first_response_due_at<=UTC_TIMESTAMP(6)"
+            + " AND status NOT IN ('CLOSED','RESOLVED')";
     private final JdbcTemplate db;
     private final InstallationTracking tracking;
 
@@ -25,10 +27,10 @@ public class DashboardController {
     public record Visit(long requestId, Instant startsAt, boolean technicianAssigned) {}
     public record Receivables(long outstandingInvoices, BigDecimal outstandingInr) {}
     public record Dashboard(Work work, List<Visit> nextVisits, Receivables billing, long unreadNotifications,
-            long openTickets, long escalatedTickets, long resolvedTickets) {}
+            long openTickets, long escalatedTickets, long resolvedTickets, long overdueTickets, long activeChargers) {}
     public record AdminDashboard(Work work, long pendingVerifications, long openPaymentCases,
             long escalatedCases, long orderExceptions, long refundExceptions, long unreadNotifications,
-            long openTickets, long escalatedTickets, long criticalTickets) {}
+            long openTickets, long escalatedTickets, long criticalTickets, long overdueTickets, long activeChargers) {}
 
     @GetMapping("/api/customers/dashboard")
     @Transactional(readOnly = true)
@@ -53,7 +55,9 @@ public class DashboardController {
                 count("SELECT COUNT(*) FROM payment_review_queue WHERE kind='REFUND'"), unread(jwt),
                 count("SELECT COUNT(*) FROM support_tickets WHERE status NOT IN ('CLOSED','RESOLVED')"),
                 count("SELECT COUNT(*) FROM support_tickets WHERE status='ESCALATED'"),
-                count("SELECT COUNT(*) FROM support_tickets WHERE priority='CRITICAL' AND status NOT IN ('CLOSED','RESOLVED')"));
+                count("SELECT COUNT(*) FROM support_tickets WHERE priority='CRITICAL' AND status NOT IN ('CLOSED','RESOLVED')"),
+                count("SELECT COUNT(*) FROM support_tickets WHERE " + OVERDUE),
+                count("SELECT COUNT(*) FROM installed_chargers WHERE status='ACTIVE'"));
     }
 
     @GetMapping("/api/admins/installation-requests/{id}/timeline")
@@ -82,10 +86,15 @@ public class DashboardController {
                     HAVING balance>0
                 ) due_invoices
                 """.formatted(column), (rs,n) -> new Receivables(rs.getLong(1), rs.getBigDecimal(2).setScale(2)), id);
+        String tickets = "SELECT COUNT(*) FROM support_tickets WHERE " + column + "=? AND "
+                + (column.equals("company_id") ? "category NOT IN ('PAYMENT','REFUND','COMPANY_COMPLAINT') AND " : "");
         return new Dashboard(work, visits, billing, unread(jwt),
-                count("SELECT COUNT(*) FROM support_tickets WHERE " + column + "=? AND status NOT IN ('CLOSED','RESOLVED')", id),
-                count("SELECT COUNT(*) FROM support_tickets WHERE " + column + "=? AND status='ESCALATED'", id),
-                count("SELECT COUNT(*) FROM support_tickets WHERE " + column + "=? AND status='RESOLVED'", id));
+                count(tickets + "status NOT IN ('CLOSED','RESOLVED')", id),
+                count(tickets + "status='ESCALATED'", id),
+                count(tickets + "status='RESOLVED'", id),
+                count(tickets + OVERDUE, id),
+                count("SELECT COUNT(*) FROM installed_chargers a JOIN installation_requests r USING(request_id)"
+                        + " WHERE a.status='ACTIVE' AND r." + column + "=?", id));
     }
 
     private Work work(String scope, Object... args) {

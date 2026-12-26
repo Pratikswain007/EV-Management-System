@@ -35,6 +35,8 @@ public class RegistrationSecurityConfiguration {
                                 EvCompanyLoginController.LOGIN_PATH,
                                 AdminLoginController.LOGIN_PATH).permitAll()
                         .requestMatchers("/api/customers/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/companies/chargers", "/api/companies/chargers/**")
+                        .hasAuthority("COMPANY_VERIFIED")
                         .requestMatchers("/api/companies/dashboard", "/api/companies/tickets/**", "/api/companies/tickets", "/api/companies/installation-requests/**", "/api/companies/technicians/**",
                                 "/api/companies/invoices/**", "/api/companies/payments/**")
                         .hasAuthority("COMPANY_VERIFIED")
