@@ -44,23 +44,36 @@ function AdminDetails({ data }) {
 export default function Dashboard({ role, api }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [verification, setVerification] = useState(null);
   const [version, reload] = useState(0);
   const details = config[role];
   useEffect(() => {
     const controller = new AbortController();
-    setData(null); setError("");
-    api("dashboard", { signal: controller.signal }).then((result) => {
-      if (!controller.signal.aborted) setData(result);
+    setData(null); setError(""); setVerification(null);
+    async function load() {
+      if (role === "company") {
+        const profile = await api("me", { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        if (profile.verificationStatus !== "VERIFIED") {
+          setVerification(profile.verificationStatus || "UNKNOWN");
+          return;
+        }
+      }
+      return api("dashboard", { signal: controller.signal });
+    }
+    load().then((result) => {
+      if (!controller.signal.aborted && result) setData(result);
     }).catch((e) => {
       if (!controller.signal.aborted) setError(e.message);
     });
     return () => controller.abort();
-  }, [api, version]);
+  }, [api, role, version]);
   return (
     <main className="portal">
       <div className="dashboard-heading"><div><small>{role.toUpperCase()} PORTAL</small><PageHeader>{details.title}</PageHeader><p>{details.subtitle}</p></div><button className="btn btn-outline-success" onClick={() => reload((value) => value + 1)}>Refresh</button></div>
       {error && <ErrorState retry={() => reload((value) => value + 1)}>{error}</ErrorState>}
-      {!data && !error && <LoadingState>Loading dashboard…</LoadingState>}
+      {verification && <section className="panel" role="status"><h2 className="h5 fw-bold">Company verification required</h2><p>Your verification status is {verification.toLowerCase()}. Dashboard access becomes available after administrator approval.</p><a className="btn btn-outline-success" href="#company-profile">Review company profile</a></section>}
+      {!data && !error && !verification && <LoadingState>Loading dashboard…</LoadingState>}
       {data && <><div className="row g-3 mt-1">{details.cards.map(([key, label, icon]) => <SummaryCard key={key} icon={icon} label={label} value={number(data.work?.[key] ?? data[key])} />)}</div><div className="dashboard-notice"><Activity size={18} aria-hidden="true" /><span>{number(data.unreadNotifications)} unread notification(s)</span></div>{role === "admin" ? <AdminDetails data={data} /> : <CustomerCompanyDetails data={data} role={role} />}</>}
     </main>
   );
