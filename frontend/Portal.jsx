@@ -231,7 +231,7 @@ export default function Portal({ route, api }) {
         </article>
       ))}
       {result?.page.totalPages > 1 && (
-        <nav className="mt-3">
+        <nav className="mt-3" aria-label={search ? "Installer pages" : "Request pages"}>
           <button
             className="btn"
             disabled={!page}

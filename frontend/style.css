@@ -426,7 +426,34 @@ a:hover {
 .portal label {
   overflow-wrap: anywhere;
 }
-@media (max-width: 1199px) {
+.skip-content:focus {
+  display: inline-block;
+  background: var(--surface);
+  padding: .75rem 1rem;
+  margin-bottom: 1rem;
+}
+#portal-content { scroll-margin-top: 1rem; }
+#portal-content:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 4px;
+  border-radius: var(--control);
+}
+.app :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.portal :is(.d-flex, nav, .dashboard-list-item) { flex-wrap: wrap; }
+.portal :is(.d-flex, .dashboard-list-item, .dashboard-callout) > * { min-width: 0; }
+.portal :is(.badge, .metric, .alert, td, th, a) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.portal .badge { line-height: 1.3; }
+.portal .table { table-layout: fixed; }
+.app .btn, .topbar a, .field button { min-height: 44px; }
+.field button { min-width: 44px; right: 2px; }
+.topbar .inbox-bell { min-width: 44px; text-align: center; }
+@media (max-width: 1399px) {
   .topbar {
     flex-wrap: wrap;
   }
@@ -476,4 +503,18 @@ a:hover {
   .entry {
     padding: 2rem 6vw;
   }
+  .portal .metric { padding: .85rem; }
+  .portal .dashboard-list-item { gap: .5rem; }
+  .portal .form-control, .portal .form-select { min-width: 0; font-size: 1rem; }
+  .portal .panel { padding: 1rem; }
+  .portal .btn { max-width: 100%; overflow-wrap: anywhere; }
+  .portal .dashboard-callout > svg { flex-shrink: 0; }
+}
+@media (max-width: 374px) {
+  .topbar .signout { width: 100%; border-top: 1px solid var(--line); }
+  .portal .row > .col-6:has(.metric) { width: 100%; }
+}
+@media (forced-colors: active) {
+  .topbar [aria-current], .inbox-row.unread { border: 2px solid Highlight; }
+  .app :focus-visible { outline: 3px solid Highlight; }
 }

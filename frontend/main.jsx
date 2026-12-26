@@ -259,15 +259,28 @@ const links = {
 };
 function Navigation({ role, route, logout, api }) {
   const [open, toggle] = useState(false);
+  const trigger = React.useRef(null);
+  useEffect(() => toggle(false), [route]);
+  function closeOnEscape(event) {
+    if (open && event.key === "Escape") {
+      toggle(false);
+      trigger.current?.focus();
+    }
+  }
   const entries = links[role];
   const active =
     entries.find(([id]) => route.split("/")[0] === "#" + id);
   return (
-    <header className="topbar">
+    <header className="topbar" onKeyDown={closeOnEscape}
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)
+          && !event.relatedTarget.closest("dialog")) toggle(false);
+      }}>
       <Logo />
       <span className="role-name">{role}</span>
       <button
         className="btn menu-toggle"
+        ref={trigger}
         aria-controls="pages"
         aria-expanded={open}
         onClick={() => toggle(!open)}
@@ -280,7 +293,10 @@ function Navigation({ role, route, logout, api }) {
             key={entry[0]}
             href={"#" + entry[0]}
             aria-current={entry === active ? "page" : undefined}
-            onClick={() => toggle(false)}
+            onClick={() => {
+              toggle(false);
+              if (entry === active) document.getElementById("portal-content")?.focus();
+            }}
           >
             {entry[1]}
           </a>
@@ -309,6 +325,10 @@ function Session({ storage, role, route }) {
           ? Company
           : Portal;
   const [token, setToken] = useState(() => sessionStorage.getItem(storage));
+  const content = React.useRef(null);
+  useEffect(() => {
+    if (token) content.current?.focus({ preventScroll: true });
+  }, [route, token]);
 
   function login(value) {
     sessionStorage.setItem(storage, value);
@@ -355,10 +375,19 @@ function Session({ storage, role, route }) {
   }
   return (
     <div className="container py-4">
+      <a className="skip-content visually-hidden-focusable" href="#portal-content"
+        onClick={event => {
+          event.preventDefault();
+          content.current?.focus();
+          content.current?.scrollIntoView({ block: "start" });
+        }}>Skip to content</a>
       <Navigation role={role} route={route} logout={logout} api={api} />
-      <PageBoundary key={route}>
-        <PortalView route={route} role={role} api={api} />
-      </PageBoundary>
+      <div id="portal-content" ref={content} tabIndex={-1} role="group"
+        aria-label={role + " portal, " + (route.slice(1).replace(/^(company|admin)-/, "").replace(/[-/]/g, " ") || "home")}>
+        <PageBoundary key={route}>
+          <PortalView route={route} role={role} api={api} />
+        </PageBoundary>
+      </div>
     </div>
   );
 }

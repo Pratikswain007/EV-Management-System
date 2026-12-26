@@ -152,7 +152,7 @@ export default function Billing({ api, route, role }) {
         </a>
       ))}
       {data?.page?.totalPages > 1 && (
-        <nav className="mt-3">
+        <nav className="mt-3" aria-label="Invoice pages">
           <button
             className="btn"
             disabled={!page}
@@ -192,6 +192,7 @@ export default function Billing({ api, route, role }) {
               </p>
             )}
             <table className="table my-3">
+              <caption className="visually-hidden">Invoice charges and balance in Indian rupees</caption>
               <tbody>
                 {[
                   ...Object.entries(bill.items),
@@ -205,7 +206,7 @@ export default function Billing({ api, route, role }) {
                     : []),
                 ].map(([label, amount]) => (
                   <tr key={label}>
-                    <th>{label}</th>
+                    <th scope="row">{label}</th>
                     <td className="text-end">{money(amount)}</td>
                   </tr>
                 ))}
