@@ -30,15 +30,19 @@ export async function request(
     if (!error.response)
       throw new Error("Unable to reach the service. Please try again.");
     const { status, data } = error.response;
-    const fallback =
-      status === 401
-        ? "Check your email and password."
-        : "Unable to complete the request. Please try again.";
+    const fallback = {
+      401: token ? "Session expired. Please sign in again." : "Check your email and password.",
+      403: "Your account doesn’t have access to this action.",
+      404: "The requested record could not be found.",
+      409: "The record has changed. Refresh the page to check its status.",
+      429: "Too many requests. Wait a moment and try again.",
+    }[status] || "Unable to complete the request. Please try again.";
+    const detail = data?.detail || data?.message;
     throw Object.assign(
       new Error(
         status >= 500
           ? "The service is unavailable. Try again shortly."
-          : data?.detail || data?.message || fallback,
+          : typeof detail === "string" ? detail : fallback,
       ),
       { status },
     );

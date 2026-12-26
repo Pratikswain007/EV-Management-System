@@ -21,6 +21,7 @@ import RequestDetails from "./RequestDetails";
 import { CustomerProfile } from "./Account";
 import { Theme, ThemeButton } from "./components/Theme";
 import Dashboard from "./Dashboard";
+import { PageBoundary } from "./components/UI";
 import Billing from "./Billing";
 import Notifications, { InboxBell, inboxRoute } from "./Notifications";
 function Logo() {
@@ -221,6 +222,12 @@ function App() {
   const admin = route.startsWith("#admin");
   const role = admin ? "admin" : company ? "company" : "customer";
   const storage = `evms-${role}-token`;
+  useEffect(() => {
+    const section = route.slice(1).replace(/^(company|admin)-/, "").split("/")[0];
+    const title = section.replaceAll("-", " ") || "Home";
+    document.title = title[0].toUpperCase() + title.slice(1) + " | EVMS " + role;
+    window.scrollTo(0, 0);
+  }, [route, role]);
   return (
     <Theme key={role} role={role}>
       <Session key={storage} storage={storage} role={role} route={route} />
@@ -349,7 +356,9 @@ function Session({ storage, role, route }) {
   return (
     <div className="container py-4">
       <Navigation role={role} route={route} logout={logout} api={api} />
-      <PortalView key={route} route={route} role={role} api={api} />
+      <PageBoundary key={route}>
+        <PortalView route={route} role={role} api={api} />
+      </PageBoundary>
     </div>
   );
 }
