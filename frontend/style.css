@@ -315,6 +315,30 @@ a:hover {
   background: var(--tint);
   text-decoration: none;
 }
+.topbar .inbox-bell {
+  position: relative;
+  padding: .55rem;
+  color: var(--brand);
+}
+.inbox-bell span {
+  position: absolute;
+  top: -.25rem;
+  right: -.35rem;
+  background: var(--dark);
+  color: white;
+  border-radius: 1rem;
+  padding: .1rem .35rem;
+  font-size: .7rem;
+}
+.inbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.inbox-row.unread { border-inline-start: 4px solid var(--brand); }
+.inbox-row > div { flex: 1 1 18rem; }
 .menu-toggle {
   display: none;
 }

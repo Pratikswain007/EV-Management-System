@@ -21,6 +21,7 @@ import RequestDetails from "./RequestDetails";
 import { CustomerProfile } from "./Account";
 import { Theme, ThemeButton } from "./components/Theme";
 import Dashboard from "./Dashboard";
+import Notifications, { InboxBell, inboxRoute } from "./Notifications";
 function Logo() {
   return (
     <strong className="logo">
@@ -246,11 +247,11 @@ const links = {
     ["admin-profile", "Admin profile"],
   ],
 };
-function Navigation({ role, route, logout }) {
+function Navigation({ role, route, logout, api }) {
   const [open, toggle] = useState(false);
   const entries = links[role];
   const active =
-    entries.find(([id]) => route.split("/")[0] === "#" + id) ?? entries[0];
+    entries.find(([id]) => route.split("/")[0] === "#" + id);
   return (
     <header className="topbar">
       <Logo />
@@ -276,6 +277,7 @@ function Navigation({ role, route, logout }) {
         ))}
         <ThemeButton />
       </nav>
+      <InboxBell api={api} role={role} route={route} close={() => toggle(false)} />
       <button className="btn signout" onClick={() => logout()}>
         <LogOut size={17} /> Sign out
       </button>
@@ -284,7 +286,7 @@ function Navigation({ role, route, logout }) {
 }
 function Session({ storage, role, route }) {
   const dashboard = route === "#dashboard" || route === "#company-dashboard" || route === "#admin-dashboard";
-  const PortalView = dashboard
+  const PortalView = route === inboxRoute(role) ? Notifications : dashboard
     ? Dashboard
     : /^#(company-)?requests\/[1-9]\d*$/.test(route)
     ? RequestDetails
@@ -332,21 +334,18 @@ function Session({ storage, role, route }) {
         }
       />
     );
+  async function api(path, options) {
+    try {
+      return await request(path, { ...options, token, role });
+    } catch (e) {
+      if (e.status === 401) logout(true);
+      throw e;
+    }
+  }
   return (
     <div className="container py-4">
-      <Navigation role={role} route={route} logout={logout} />
-      <PortalView
-        route={route}
-        role={role}
-        api={async (path, options) => {
-          try {
-            return await request(path, { ...options, token, role });
-          } catch (e) {
-            if (e.status === 401) logout(true);
-            throw e;
-          }
-        }}
-      />
+      <Navigation role={role} route={route} logout={logout} api={api} />
+      <PortalView key={route} route={route} role={role} api={api} />
     </div>
   );
 }
