@@ -23,14 +23,15 @@ export class PageBoundary extends React.Component {
 export function PageHeader({ children }) {
   return <h1 className="page-heading">{children}</h1>;
 }
-export function SummaryCard({ label, value, icon: Icon }) {
+export function SummaryCard({ label, value, icon: Icon, href }) {
+  const Card = href ? "a" : "div";
   return (
     <div className="col-6 col-md-3">
-      <div className="metric">
+      <Card href={href} className="metric d-block">
         <Icon aria-hidden="true" size={20} />
         <span>{label}</span>
         <strong>{value}</strong>
-      </div>
+      </Card>
     </div>
   );
 }
@@ -47,6 +48,11 @@ export function StatusBadge({ status }) {
       VERIFIED: "success",
       SUSPENDED: "danger",
       FAILED: "danger",
+      ESCALATED: "danger",
+      MERCHANT_REVIEW: "warning",
+      INVESTIGATING: "primary",
+      REOPENED: "warning",
+      RESOLVED: "success",
       OVERDUE: "danger",
       MISSED: "warning",
       CORRECTION_REQUESTED: "warning",

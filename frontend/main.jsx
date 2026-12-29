@@ -17,6 +17,8 @@ import Portal from "./Portal";
 
 import Company from "./Company";
 import Admin from "./Admin";
+import PaymentManagement from "./features/admin/PaymentManagement";
+import InstallationTracking from "./features/admin/InstallationTracking";
 import RequestDetails from "./RequestDetails";
 import { CustomerProfile } from "./Account";
 import { Theme, ThemeButton } from "./components/Theme";
@@ -255,6 +257,8 @@ const links = {
     ["admin-companies", "Companies"],
     ["admin-customers", "Customers"],
     ["admin-profile", "Admin profile"],
+    ["admin-payments", "Payments"],
+    ["admin-tracking", "Tracking"],
   ],
 };
 function Navigation({ role, route, logout, api }) {
@@ -313,7 +317,9 @@ function Navigation({ role, route, logout, api }) {
 function Session({ storage, role, route }) {
   const dashboard = route === "#dashboard" || route === "#company-dashboard" || route === "#admin-dashboard";
   const billing = /^#(company-)?invoices(\/[1-9]\d*)?$/.test(route);
-  const PortalView = billing ? Billing : route === inboxRoute(role) ? Notifications : dashboard
+  const PortalView = route === "#admin-tracking" ? InstallationTracking
+    : route.split("/")[0] === "#admin-payments" ? PaymentManagement
+    : billing ? Billing : route === inboxRoute(role) ? Notifications : dashboard
     ? Dashboard
     : /^#(company-)?requests\/[1-9]\d*$/.test(route)
     ? RequestDetails
