@@ -26,6 +26,7 @@ import Dashboard from "./Dashboard";
 import { PageBoundary } from "./components/UI";
 import Billing from "./Billing";
 import SupportCenter from "./features/support/SupportCenter";
+import ChargerRegistry from "./features/chargers/ChargerRegistry";
 import Notifications, { InboxBell, inboxRoute } from "./Notifications";
 function Logo() {
   return (
@@ -245,6 +246,7 @@ const links = {
     ["installers", "Find installers"],
     ["profile", "My profile"],
     ["support", "Support"],
+    ["chargers", "Chargers"],
   ],
   company: [
     ["company-dashboard", "Dashboard"],
@@ -254,6 +256,7 @@ const links = {
     ["company-technicians", "Technicians"],
     ["company-profile", "Company profile"],
     ["company-support", "Support"],
+    ["company-chargers", "Chargers"],
   ],
   admin: [
     ["admin-dashboard", "Dashboard"],
@@ -263,6 +266,7 @@ const links = {
     ["admin-payments", "Payments"],
     ["admin-tracking", "Tracking"],
     ["admin-support", "Support"],
+    ["admin-chargers", "Chargers"],
   ],
 };
 function Navigation({ role, route, logout, api }) {
@@ -321,7 +325,8 @@ function Navigation({ role, route, logout, api }) {
 function Session({ storage, role, route }) {
   const dashboard = route === "#dashboard" || route === "#company-dashboard" || route === "#admin-dashboard";
   const billing = /^#(company-)?invoices(\/[1-9]\d*)?$/.test(route);
-  const PortalView = /^#(company-|admin-)?support(\/(new|[1-9]\d*))?$/.test(route) ? SupportCenter
+  const PortalView = /^#(company-|admin-)?chargers(\/[1-9]\d*)?$/.test(route) ? ChargerRegistry
+    : /^#(company-|admin-)?support(\/(new|[1-9]\d*))?$/.test(route) ? SupportCenter
     : route === "#admin-tracking" ? InstallationTracking
     : route.split("/")[0] === "#admin-payments" ? PaymentManagement
     : billing ? Billing : route === inboxRoute(role) ? Notifications : dashboard
