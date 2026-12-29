@@ -27,10 +27,23 @@ public class DashboardController {
     public record Visit(long requestId, Instant startsAt, boolean technicianAssigned) {}
     public record Receivables(long outstandingInvoices, BigDecimal outstandingInr) {}
     public record Dashboard(Work work, List<Visit> nextVisits, Receivables billing, long unreadNotifications,
-            long openTickets, long escalatedTickets, long resolvedTickets, long overdueTickets, long activeChargers) {}
+            long openTickets, long escalatedTickets, long resolvedTickets, long overdueTickets, long activeChargers,
+            Coverage warranties) {}
     public record AdminDashboard(Work work, long pendingVerifications, long openPaymentCases,
             long escalatedCases, long orderExceptions, long refundExceptions, long unreadNotifications,
-            long openTickets, long escalatedTickets, long criticalTickets, long overdueTickets, long activeChargers) {}
+            long openTickets, long escalatedTickets, long criticalTickets, long overdueTickets, long activeChargers,
+            Coverage warranties) {}
+
+    public record Coverage(long active,long expiringWithin30Days,long expired) {}
+
+    private Coverage coverage(String scope,Object... args) {
+        return db.queryForObject("""
+                SELECT COUNT(CASE WHEN coverage_status='ACTIVE' THEN 1 END),
+                       COUNT(CASE WHEN coverage_status='ACTIVE' AND expires_on<=UTC_DATE()+INTERVAL 30 DAY THEN 1 END),
+                       COUNT(CASE WHEN coverage_status='EXPIRED' THEN 1 END)
+                FROM warranty_details WHERE %s
+                """.formatted(scope),(rs,n)->new Coverage(rs.getLong(1),rs.getLong(2),rs.getLong(3)),args);
+    }
 
     @GetMapping("/api/customers/dashboard")
     @Transactional(readOnly = true)
@@ -57,7 +70,7 @@ public class DashboardController {
                 count("SELECT COUNT(*) FROM support_tickets WHERE status='ESCALATED'"),
                 count("SELECT COUNT(*) FROM support_tickets WHERE priority='CRITICAL' AND status NOT IN ('CLOSED','RESOLVED')"),
                 count("SELECT COUNT(*) FROM support_tickets WHERE " + OVERDUE),
-                count("SELECT COUNT(*) FROM installed_chargers WHERE status='ACTIVE'"));
+                count("SELECT COUNT(*) FROM installed_chargers WHERE status='ACTIVE'"),coverage("TRUE"));
     }
 
     @GetMapping("/api/admins/installation-requests/{id}/timeline")
@@ -94,7 +107,7 @@ public class DashboardController {
                 count(tickets + "status='RESOLVED'", id),
                 count(tickets + OVERDUE, id),
                 count("SELECT COUNT(*) FROM installed_chargers a JOIN installation_requests r USING(request_id)"
-                        + " WHERE a.status='ACTIVE' AND r." + column + "=?", id));
+                        + " WHERE a.status='ACTIVE' AND r." + column + "=?", id),coverage(column+"=?",id));
     }
 
     private Work work(String scope, Object... args) {
