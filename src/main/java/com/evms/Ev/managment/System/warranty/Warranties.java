@@ -26,7 +26,7 @@ public class Warranties {
             @Min(1) @Max(600) int months, @NotNull @PositiveOrZero @Digits(integer=10,fraction=2) BigDecimal priceInr,
             @NotBlank @Size(max=2000) String coverage, @NotBlank @Size(max=2000) String exclusions) {}
     public record Plan(long planId,long companyId,String provider,String planName,int months,BigDecimal priceInr,
-                       String coverage,String exclusions,boolean enabled) {}
+                       String coverage,String exclusions,boolean enabled,String family,boolean sellExtension,boolean sellRenewal) {}
     public record Issue(@Positive long assetId,@Positive long planId,@NotNull LocalDate startsOn) {}
     public enum Action { CORRECT, SUSPEND, RESUME, CANCEL }
     public record Edit(@NotNull Action action,@NotNull @PositiveOrZero Long version,
@@ -37,9 +37,9 @@ public class Warranties {
     public record Entry(String actor,String actionName,String reason,LocalDate startsOn,LocalDate expiresOn,
                         LocalDateTime occurredAt) {}
     private record Asset(long companyId,long customerId,LocalDate installed,String status) {}
-    private record Scope(String filter,long id) {}
+    record Scope(String filter,long id) {}
 
-    private Scope scope(Jwt jwt) {
+    Scope scope(Jwt jwt) {
         long id = jwt.<Number>getClaim("accountId").longValue();
         return switch(jwt.getClaimAsString("accountType")) {
             case "CUSTOMER" -> new Scope("customer_id=?",id);
@@ -115,7 +115,8 @@ public class Warranties {
                 || input.startsOn.getYear()>9948) throw conflict();
         LocalDate end=input.startsOn.plusMonths(p.months).minusDays(1);
         if (!db.sql("""
-                SELECT warranty_id FROM charger_warranties WHERE asset_id=? AND plan_id=? AND warranty_id<>?
+                SELECT warranty_id FROM charger_warranties JOIN warranty_plans p USING(plan_id)
+                WHERE asset_id=? AND p.family=(SELECT family FROM warranty_plans WHERE plan_id=?) AND warranty_id<>?
                 AND state<>'CANCELLED' AND starts_on<=? AND expires_on>=? FOR UPDATE
                 """).params(input.assetId,p.planId,except,end,input.startsOn).query(Long.class).list().isEmpty())
             throw conflict();
@@ -127,7 +128,8 @@ public class Warranties {
         Asset asset=lock(input.assetId);
         if ("EV_COMPANY".equals(jwt.getClaimAsString("accountType")) && asset.companyId!=scope(jwt).id) throw missing();
         Plan p=plan(input.planId);
-        if (!p.enabled) throw conflict();
+        if (!p.enabled || db.sql("SELECT sell_extension OR sell_renewal OR EXISTS(SELECT 1 FROM warranty_requests r WHERE r.plan_id=p.plan_id) FROM warranty_plans p WHERE plan_id=?")
+                .param(p.planId).query(Boolean.class).single()) throw conflict();
         LocalDate end=validate(asset,input,p,0);
         db.sql("INSERT INTO charger_warranties(asset_id,plan_id,starts_on,expires_on,next_notice) VALUES(?,?,?,?,?)")
                 .params(input.assetId,input.planId,input.startsOn,end,end.minusDays(30)).update();
@@ -137,7 +139,7 @@ public class Warranties {
         return get(jwt,id);
     }
 
-    private void audit(long id,String actor,String action,String reason) {
+    void audit(long id,String actor,String action,String reason) {
         db.sql("""
                 INSERT INTO warranty_history(warranty_id,actor,action_name,reason,starts_on,expires_on)
                 SELECT warranty_id,?,?,?,starts_on,expires_on FROM charger_warranties WHERE warranty_id=?
@@ -154,6 +156,8 @@ public class Warranties {
         LocalDate start=w.startsOn, end=w.expiresOn;
         switch(change.action) {
             case CORRECT -> {
+                if (db.sql("SELECT COUNT(*) FROM warranty_requests WHERE successor_id=? OR (original_id=? AND open_family IS NOT NULL)")
+                        .params(id,id).query(Long.class).single()>0) throw conflict();
                 if (change.startsOn==null || change.startsOn.equals(start)) throw new ResponseStatusException(BAD_REQUEST);
                 start=change.startsOn;
                 end=validate(asset,new Issue(w.assetId,w.planId,start),plan(w.planId),id);

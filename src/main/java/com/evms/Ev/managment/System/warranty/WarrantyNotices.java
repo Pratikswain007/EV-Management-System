@@ -21,7 +21,10 @@ class WarrantyNotices {
     public void scan() {
         var due=db.sql("""
                 SELECT warranty_id,customer_id,expires_on,DATEDIFF(expires_on,UTC_DATE()) AS remaining,version
-                FROM warranty_details WHERE next_notice<=UTC_DATE() AND coverage_status IN ('ACTIVE','EXPIRED')
+                FROM warranty_details w WHERE NOT EXISTS (
+                  SELECT 1 FROM warranty_requests r JOIN charger_warranties c ON c.warranty_id=r.successor_id
+                  WHERE r.original_id=w.warranty_id AND c.state='VALID')
+                AND next_notice<=UTC_DATE() AND coverage_status IN ('ACTIVE','EXPIRED')
                 ORDER BY next_notice,warranty_id LIMIT 100
                 """).query(Due.class).list();
         for (Due w:due) {

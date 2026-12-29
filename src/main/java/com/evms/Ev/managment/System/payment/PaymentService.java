@@ -22,7 +22,15 @@ class PaymentService {
     private final Semaphore checkoutSlots = new Semaphore(8);
 
     record Checkout(String keyId, String receipt, long invoiceId, String orderId, long amountPaise,
-            String currency, String state) {}
+            String currency, String state, java.util.Map<String,Object> checkoutOptions) {}
+
+    // Standard Checkout decides eligibility, lender terms and available tenures.
+    private static final java.util.Map<String,Object> EMI = java.util.Map.of("config", java.util.Map.of(
+            "display", java.util.Map.of(
+                "blocks", java.util.Map.of("installments", java.util.Map.of("name", "Pay by EMI",
+                        "instruments", java.util.List.of(java.util.Map.of("method", "emi")))),
+                "sequence", java.util.List.of("block.installments"),
+                "preferences", java.util.Map.of("show_default_blocks", true))));
 
     Checkout checkout(long customer, long invoice, String key) {
         return withCapacity(() -> createOrder(customer, invoice, key));
@@ -43,7 +51,7 @@ class PaymentService {
             }
         }
         return new Checkout(publicKey, order.receipt(), invoice, order.gatewayOrderId(), order.amountPaise(),
-                "INR", order.state());
+                "INR", order.state(), ledger.emiAvailable(invoice) ? EMI : java.util.Map.of());
     }
 
     PaymentHistory.Detail verify(long customer, long invoice, String receipt, String paymentId, String signature) {

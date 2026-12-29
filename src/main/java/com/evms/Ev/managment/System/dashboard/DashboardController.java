@@ -94,7 +94,7 @@ public class DashboardController {
                         (COALESCE(t.captured_paise,0)-COALESCE(t.refunded_paise,0))/100 AS balance
                     FROM invoices i JOIN invoice_items x ON x.invoice_id=i.invoice_id
                     LEFT JOIN invoice_payment_totals t ON t.invoice_id=i.invoice_id
-                    WHERE i.%s=? AND i.issue_date IS NOT NULL AND i.cancelled_at_utc IS NULL
+                    WHERE i.%s=? AND i.issue_date IS NOT NULL AND i.cancelled_at_utc IS NULL AND NOT i.collection_closed
                     GROUP BY i.invoice_id,t.captured_paise,t.refunded_paise
                     HAVING balance>0
                 ) due_invoices
