@@ -305,6 +305,18 @@ public class WarrantySales {
                         """).param(r.successorId).update()==1)
                         warranties.audit(r.successorId,"SYSTEM","CANCEL","Full refund for request "+id);
                 }
+                if (!inspection && r.successorId!=null) {
+                    long current=r.successorId;
+                    while (true) {
+                        var next=db.sql("SELECT successor_id FROM warranty_claim_transfers WHERE original_id=? FOR UPDATE")
+                                .param(current).query(Long.class).optional();
+                        if (next.isEmpty()) break;
+                        current=next.get();
+                        if (db.sql("UPDATE charger_warranties SET state='CANCELLED',version=version+1 WHERE warranty_id=? AND state<>'CANCELLED'")
+                                .param(current).update()==1)
+                            warranties.audit(current,"SYSTEM","CANCEL","Transferred coverage refund for request "+id);
+                    }
+                }
                 if (!r.is("REFUNDED")) move(r,"SYSTEM","REFUNDED",null);
                 return;
             }

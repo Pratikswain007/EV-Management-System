@@ -18,17 +18,28 @@ class WarrantyBilling {
     }
 
     void create(Request r,String purpose,long amount,LocalDate due) {
+        issue(r.id(),r.assetId(),r.companyId(),r.customerId(),purpose,amount,due,false);
+    }
+
+    void issue(long id,long asset,long company,long customer,String purpose,long amount,LocalDate due,boolean claim) {
+        String number = claim ? switch (purpose) {
+            case "CLAIM_INSPECTION" -> "CI-" + id;
+            case "CLAIM_REPAIR" -> "CR-" + id;
+            case "CLAIM_REPLACEMENT" -> "CX-" + id;
+            default -> throw new IllegalArgumentException("Unknown claim purpose");
+        } : "W-" + purpose + "-" + id;
         check(db.sql("""
             INSERT INTO invoices(request_id,report_id,company_id,customer_id,company_name,gst_number,customer_name,
               service_address,currency,draft_key,created_at_utc,invoice_number,issue_date,due_date,
-              purpose,warranty_request_id,commission_bps)
+              purpose,warranty_request_id,claim_id,commission_bps)
             SELECT a.request_id,a.report_id,c.company_id,u.customer_id,c.company_name,c.gst_number,
               CONCAT_WS(' ',u.first_name,u.last_name),CONCAT_WS(', ',s.installation_address,s.city,s.state,s.country,s.postal_code),
-              'INR',UUID(),UTC_TIMESTAMP(6),?,UTC_DATE(),?,?,?,?
+              'INR',UUID(),UTC_TIMESTAMP(6),?,UTC_DATE(),?,?,?,?,?
             FROM installed_chargers a JOIN installation_requests s USING(request_id)
               JOIN ev_companies c ON c.company_id=s.company_id JOIN customers u ON u.customer_id=s.customer_id
             WHERE a.asset_id=? AND c.company_id=? AND u.customer_id=?
-            """).params("W-"+purpose+"-"+r.id(),due,purpose,r.id(),commission,r.assetId(),r.companyId(),r.customerId()).update()==1);
+            """).params(number,
+                due,purpose,claim?null:id,claim?id:null,commission,asset,company,customer).update()==1);
         db.sql("INSERT INTO invoice_items(invoice_id,category,amount) VALUES(LAST_INSERT_ID(),?,?/100.00)")
                 .params(purpose,amount).update();
     }
