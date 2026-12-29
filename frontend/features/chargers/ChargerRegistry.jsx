@@ -74,6 +74,8 @@ function Details({ api, id, role, root }) {
             <p>
               Installation #{data.requestId} · Report #{data.reportId}
             </p>
+            <p><a href={root.replace("chargers","warranties")}>View warranties</a>
+            {role !== "customer" && data.status === "ACTIVE" && <a className="ms-3" href={root.replace("chargers","warranties")+"/register/"+id}>Register coverage</a>}</p>
             {data.predecessorId && (
               <p>
                 <a href={root + "/" + data.predecessorId}>

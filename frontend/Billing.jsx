@@ -248,6 +248,7 @@ export default function Billing({ api, route, role }) {
                   Download invoice PDF
                 </button>
                 {!company &&
+                  bill.status !== "CLOSED" &&
                   bill.outstandingBalance > 0 &&
                   !bill.cancelledAt && (
                     <Checkout

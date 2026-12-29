@@ -30,6 +30,7 @@ export default function Checkout({ api, path, refresh, run, amount }) {
     }
     const result = await new Promise((resolve) => {
       const checkout = new window.Razorpay({
+        ...order.checkoutOptions,
         key: order.keyId,
         order_id: order.orderId,
         currency: order.currency,
