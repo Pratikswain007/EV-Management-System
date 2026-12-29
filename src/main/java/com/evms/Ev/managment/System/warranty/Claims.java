@@ -110,7 +110,9 @@ class Claims {
             @Size(max = 2000) String notes,
             Boolean replacement,
             String outcome,
-            @Valid ChargerRegistry.Change asset) {}
+            @Valid ChargerRegistry.Change asset,
+            @Positive Long technicianId,
+            LocalDateTime serviceEndsAt) {}
 
     record Evidence(
             @NotNull Long version,
@@ -431,7 +433,9 @@ class Claims {
                     rows(
                             "SELECT "
                                     + (admin(jwt) ? "actor," : "")
-                                    + "version,action_name,status,reason,decision,scheduled_at,parts_paise,labour_paise,payable,notes,occurred_at"
+                                    + "version,action_name,status,reason,decision,scheduled_at,service_ends_at,"
+                                    + (admin(jwt) || "EV_COMPANY".equals(jwt.getClaimAsString("accountType")) ? "technician_id," : "")
+                                    + "parts_paise,labour_paise,payable,notes,occurred_at"
                                     + " FROM warranty_claim_history WHERE claim_id=? ORDER BY"
                                     + " version",
                             id);
@@ -439,6 +443,10 @@ class Claims {
     }
 
     Object document(Jwt jwt, long id, Evidence d) {
+        return document(jwt,id,d,null);
+    }
+
+    Object document(Jwt jwt, long id, Evidence d, byte[] content) {
         Claim c = owned(jwt, id);
         require(c.version == d.version && !c.is("CLOSED", "CANCELLED"));
         String type = d.fileName.substring(d.fileName.lastIndexOf('.') + 1);
@@ -467,8 +475,40 @@ class Claims {
         } catch (org.springframework.dao.DuplicateKeyException ex) {
             throw new ResponseStatusException(CONFLICT);
         }
+        if (content != null) {
+            db.sql("INSERT INTO warranty_claim_document_content VALUES(?,?,?)")
+                    .params(id,d.sha256,content).update();
+            db.sql("UPDATE warranty_claim_documents SET verification='SCANNED' WHERE claim_id=? AND sha256=?")
+                    .params(id,d.sha256).update();
+        }
         move(c, jwt.getSubject(), "document", c.status, d.kind + " " + d.sha256, null, -1);
         return detail(jwt, id);
+    }
+
+    record StoredEvidence(String fileName, byte[] content) {}
+
+    StoredEvidence downloadEvidence(Jwt jwt,long id,String hash) {
+        owned(jwt,id);
+        return db.sql("""
+                SELECT d.file_name,b.content FROM warranty_claim_documents d
+                JOIN warranty_claim_document_content b USING(claim_id,sha256)
+                WHERE d.claim_id=? AND d.sha256=? AND d.verification='SCANNED'
+                """).params(id,hash).query(StoredEvidence.class).optional().orElseThrow(Claims::missing);
+    }
+
+    void checkEvidenceUpload(Jwt jwt,long id,long version) {
+        Claim claim = owned(jwt,id);
+        require(claim.version==version && !claim.is("CLOSED","CANCELLED"));
+    }
+
+    void purgeEvidence(Jwt jwt,long id,String hash,long version,String reason) {
+        Claim claim = owned(jwt,id);
+        require(admin(jwt) && claim.version==version && claim.is("CLOSED","CANCELLED"));
+        if (db.sql("DELETE FROM warranty_claim_document_content WHERE claim_id=? AND sha256=?")
+                .params(id,hash).update()!=1) throw missing();
+        db.sql("UPDATE warranty_claim_documents SET verification='PURGED' WHERE claim_id=? AND sha256=?")
+                .params(id,hash).update();
+        move(claim,jwt.getSubject(),"document",claim.status,"Purged "+hash+": "+reason,null,-1);
     }
 
     void admins(Claim c, String event) {
@@ -519,8 +559,8 @@ class Claims {
                         == 1);
         db.sql(
                         """
-                        INSERT INTO warranty_claim_history(claim_id,version,actor,action_name,status,reason,decision,scheduled_at,parts_paise,labour_paise,payable,notes)
-                        SELECT id,version,?,?,status,?,decision,?,?,?,payable,? FROM warranty_claims WHERE id=?
+                        INSERT INTO warranty_claim_history(claim_id,version,actor,action_name,status,reason,decision,scheduled_at,parts_paise,labour_paise,payable,notes,technician_id,service_ends_at)
+                        SELECT id,version,?,?,status,?,decision,?,?,?,payable,?,?,? FROM warranty_claims WHERE id=?
                         """)
                 .params(
                         actor,
@@ -530,6 +570,8 @@ class Claims {
                         cmd == null ? null : cmd.partsPaise,
                         cmd == null ? null : cmd.labourPaise,
                         cmd == null ? null : cmd.notes,
+                        cmd == null ? null : cmd.technicianId,
+                        cmd == null ? null : cmd.serviceEndsAt,
                         c.id)
                 .update();
         String event =
@@ -555,6 +597,9 @@ class Claims {
     Object action(Jwt jwt, long id, String action, Command b) {
         Claim c = owned(jwt, id);
         require(c.version == b.version);
+        if (b.technicianId != null || b.serviceEndsAt != null) {
+            require(action.equals("schedule-service") && b.technicianId != null && b.serviceEndsAt != null);
+        }
         // Customers may supply a reason and version only. No financial or operational fields.
         if ("CUSTOMER".equals(jwt.getClaimAsString("accountType"))
                 && (b.partsPaise != null
@@ -681,6 +726,7 @@ class Claims {
                 active(c);
                 billing.gate(c);
                 future(b);
+                if (b.technicianId != null) checkServiceAssignment(c, b);
                 next = "SERVICE_SCHEDULED";
             }
             case "service-start" -> {
@@ -800,6 +846,24 @@ class Claims {
         }
         move(c, jwt.getSubject(), action, next, b.reason, b, hours);
         return detail(jwt, id);
+    }
+
+    private void checkServiceAssignment(Claim c, Command b) {
+        require(b.serviceEndsAt.isAfter(b.scheduledAt)
+                && !b.serviceEndsAt.isAfter(b.scheduledAt.plusDays(1)));
+        require(db.sql("""
+                SELECT COUNT(*) FROM installation_technicians
+                WHERE technician_id=? AND company_id=? AND active=TRUE
+                """).params(b.technicianId,c.companyId).query(Long.class).single()==1);
+        require(db.sql("""
+                SELECT COUNT(*) FROM installation_requests
+                WHERE technician_id=? AND status='SCHEDULED' AND starts_at_utc<? AND ends_at_utc>?
+                """).params(b.technicianId,b.serviceEndsAt,b.scheduledAt).query(Long.class).single()==0);
+        require(db.sql("""
+                SELECT COUNT(*) FROM warranty_claim_history h JOIN warranty_claims c ON c.id=h.claim_id
+                WHERE h.technician_id=? AND c.status IN ('SERVICE_SCHEDULED','IN_SERVICE')
+                  AND h.scheduled_at<? AND h.service_ends_at>?
+                """).params(b.technicianId,b.serviceEndsAt,b.scheduledAt).query(Long.class).single()==0);
     }
 
     long cost(Command b) {
