@@ -38,6 +38,13 @@ public interface InstallationRequestRepository extends JpaRepository<Installatio
             """)
     long countOverlaps(long technicianId, long requestId, LocalDateTime windowStart, LocalDateTime windowEnd);
 
+    @Query(value = """
+            SELECT COUNT(*) FROM warranty_claim_history h JOIN warranty_claims c ON c.id=h.claim_id
+            WHERE h.technician_id=:technicianId AND c.status IN ('SERVICE_SCHEDULED','IN_SERVICE')
+              AND h.scheduled_at<:windowEnd AND h.service_ends_at>:windowStart
+            """, nativeQuery = true)
+    long countWarrantyOverlaps(long technicianId, LocalDateTime windowStart, LocalDateTime windowEnd);
+
     boolean existsByTechnician_TechnicianIdAndStatus(long technicianId, InstallationStatus status);
 
     @Query("""

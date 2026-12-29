@@ -150,7 +150,9 @@ public class InstallationSchedulingService {
     public TechnicianResponse setActive(long companyId, long technicianId, boolean active) {
         access.lockVerifiedCompany(companyId);
         var technician = findTechnician(companyId, technicianId);
-        if (!active && requests.countOpenVisits(technicianId, LocalDateTime.now(ZoneOffset.UTC)) > 0) {
+        var now = LocalDateTime.now(ZoneOffset.UTC);
+        if (!active && (requests.countOpenVisits(technicianId, now) > 0
+                || requests.countWarrantyOverlaps(technicianId, now, LocalDateTime.of(9999, 12, 31, 23, 59)) > 0)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Technician has ongoing or upcoming visits.");
         }
         technician.setActive(active);
@@ -167,7 +169,8 @@ public class InstallationSchedulingService {
         if (!technician.isActive()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Technician is inactive.");
         }
-        if (requests.countOverlaps(technician.getTechnicianId(), requestId, start, end) > 0) {
+        if (requests.countOverlaps(technician.getTechnicianId(), requestId, start, end) > 0
+                || requests.countWarrantyOverlaps(technician.getTechnicianId(), start, end) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Technician has an overlapping visit.");
         }
     }
