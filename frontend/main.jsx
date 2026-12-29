@@ -25,6 +25,7 @@ import { Theme, ThemeButton } from "./components/Theme";
 import Dashboard from "./Dashboard";
 import { PageBoundary } from "./components/UI";
 import Billing from "./Billing";
+import SupportCenter from "./features/support/SupportCenter";
 import Notifications, { InboxBell, inboxRoute } from "./Notifications";
 function Logo() {
   return (
@@ -243,6 +244,7 @@ const links = {
     ["invoices", "Invoices"],
     ["installers", "Find installers"],
     ["profile", "My profile"],
+    ["support", "Support"],
   ],
   company: [
     ["company-dashboard", "Dashboard"],
@@ -251,6 +253,7 @@ const links = {
     ["company-calendar", "Calendar"],
     ["company-technicians", "Technicians"],
     ["company-profile", "Company profile"],
+    ["company-support", "Support"],
   ],
   admin: [
     ["admin-dashboard", "Dashboard"],
@@ -259,6 +262,7 @@ const links = {
     ["admin-profile", "Admin profile"],
     ["admin-payments", "Payments"],
     ["admin-tracking", "Tracking"],
+    ["admin-support", "Support"],
   ],
 };
 function Navigation({ role, route, logout, api }) {
@@ -317,7 +321,8 @@ function Navigation({ role, route, logout, api }) {
 function Session({ storage, role, route }) {
   const dashboard = route === "#dashboard" || route === "#company-dashboard" || route === "#admin-dashboard";
   const billing = /^#(company-)?invoices(\/[1-9]\d*)?$/.test(route);
-  const PortalView = route === "#admin-tracking" ? InstallationTracking
+  const PortalView = /^#(company-|admin-)?support(\/(new|[1-9]\d*))?$/.test(route) ? SupportCenter
+    : route === "#admin-tracking" ? InstallationTracking
     : route.split("/")[0] === "#admin-payments" ? PaymentManagement
     : billing ? Billing : route === inboxRoute(role) ? Notifications : dashboard
     ? Dashboard
