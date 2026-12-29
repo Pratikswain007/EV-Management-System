@@ -44,7 +44,9 @@ export function InboxBell({ api, role, route, close }) {
 }
 
 const size = 20;
-export default function Notifications({ api }) {
+export default function Notifications({ api, role }) {
+  const warranties = inboxRoute(role).replace("notifications", "warranties");
+  const sections = { WARRANTY: "/", WARRANTY_REQUEST: "/requests/", WARRANTY_CLAIM: "/claims/" };
   const [page, setPage] = useState(0);
   const [unread, setUnread] = useState(false);
   const [items, setItems] = useState(null);
@@ -127,6 +129,11 @@ export default function Notifications({ api }) {
             <time className="text-secondary small" dateTime={item.createdAt}>{date(item.createdAt)}</time>
             <h2 className="h5 fw-bold mt-2">{item.title}</h2>
             <p className="mb-0">{item.message}</p>
+            {Object.hasOwn(sections, item.referenceType) && (
+              <a href={warranties + sections[item.referenceType] + item.referenceId}>
+                View {item.referenceType.toLowerCase().replaceAll("_", " ")} #{item.referenceId}
+              </a>
+            )}
           </div>
           {item.read ? <span className="text-secondary">Read</span> :
             <button className="btn btn-outline-success" disabled={busy} onClick={() => markRead(item.id)}>

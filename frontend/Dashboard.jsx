@@ -228,6 +228,11 @@ export default function Dashboard({ role, api }) {
               />
             ))}
           </div>
+          {data.warranties && <section className="panel my-3">
+            <h2><a href={location.hash.replace("dashboard","warranties")}>Warranty coverage</a></h2>
+            {data.warranties.active} active · {data.warranties.expiringWithin30Days} expiring within 30 days · {data.warranties.expired} expired
+            {data.claims?.openClaims != null && <div><a href={location.hash.replace("dashboard","warranties/claims")}>{data.claims.openClaims} open claims</a> · {data.claims.overdue} overdue · {data.claims.disputes} disputed</div>}
+          </section>}
           <div className="dashboard-notice">
             <Activity size={18} aria-hidden="true" />
             <span>

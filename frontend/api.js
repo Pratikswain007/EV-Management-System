@@ -15,11 +15,12 @@ export async function request(
         ? path
         : (role === "admin" ? "admins/" : role === "company" ? "companies/" : "customers/") + path,
       headers,
-      responseType: /\/(pdf|receipt)$/.test(path) ? "blob" : "json",
+      responseType: /\/(pdf|receipt|certificate)$/.test(path) ? "blob" : "json",
       method: method ?? (body ? "POST" : "GET"),
       data: body,
       signal,
     });
+    if (status === 200 && !data && /^warranties\//.test(path) && (method==="PUT" || /\/(retire|claim-rules|retry-issuance)$/.test(path))) return;
     if (status === 204) return;
     if (status === 202 && path.endsWith("/recheck")) return;
     if (!data || typeof data !== "object") {
