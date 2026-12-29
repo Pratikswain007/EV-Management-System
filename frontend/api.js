@@ -21,6 +21,7 @@ export async function request(
       signal,
     });
     if (status === 204) return;
+    if (status === 202 && path.endsWith("/recheck")) return;
     if (!data || typeof data !== "object") {
       throw new Error("Unexpected response from the service.");
     }

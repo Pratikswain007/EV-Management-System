@@ -44,7 +44,7 @@ export default function Admin({ route, api }) {
   const [profile, setProfile] = useState(null);
   const [page, setPage] = useState(0);
   const [status, setStatus] = useState("");
-  const [verificationStatus, setVerificationStatus] = useState("");
+  const [verificationStatus, setVerificationStatus] = useState(route === "#admin-companies/pending" ? "PENDING" : "");
   const [error, setError] = useState("");
   const [refresh, reload] = useState(0);
 
