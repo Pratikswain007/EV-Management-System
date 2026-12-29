@@ -38,5 +38,13 @@ public class NotificationEvents {
                     (recipient,event_type,reference_type,reference_id,occurred_at,next_attempt)
                 VALUES (?,?,?,?,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
                 """, recipient, type, reference, id);
+        if (recipient.startsWith("CUSTOMER:") && reference.startsWith("WARRANTY")) {
+            db.update("""
+                    INSERT INTO warranty_delivery(event_id,channel)
+                    SELECT LAST_INSERT_ID(),channels.channel FROM warranty_preferences p
+                    CROSS JOIN (SELECT 'EMAIL' AS channel UNION ALL SELECT 'SMS') channels
+                    WHERE p.customer_id=? AND IF(channels.channel='EMAIL',p.email_enabled,p.sms_enabled)
+                    """, Long.parseLong(recipient.substring(9)));
+        }
     }
 }

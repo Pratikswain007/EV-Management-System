@@ -37,9 +37,14 @@ class WarrantyRecovery {
                        SELECT 1 FROM invoices j WHERE j.warranty_request_id=r.id AND j.purpose<>'INSPECTION')))))
             ORDER BY r.id
             """).query(Long.class).list();
+        boolean successful=true;
         for (long id:ids) {
             try { sales.settle(id,false); }
-            catch (RuntimeException failure) { log.error("Warranty recovery failed for request {}",id,failure); }
+            catch (RuntimeException failure) {
+                successful=false;
+                log.error("Warranty recovery failed for request {}",id,failure);
+            }
         }
+        if (successful) WarrantyOperations.heartbeat(db,"renewals");
     }
 }
