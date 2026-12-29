@@ -12,8 +12,8 @@ import jakarta.persistence.LockModeType;
 interface InvoiceRepository extends Repository<Invoice, Long> {
     Invoice saveAndFlush(Invoice invoice);
 
-    Optional<Invoice> findByRequestIdAndWarrantyRequestIdIsNullAndDraftKey(long requestId, String key);
-    boolean existsByRequestIdAndWarrantyRequestIdIsNullAndCancelledAtUtcIsNull(long requestId);
+    Optional<Invoice> findByRequestIdAndWarrantyRequestIdIsNullAndClaimIdIsNullAndDraftKey(long requestId, String key);
+    boolean existsByRequestIdAndWarrantyRequestIdIsNullAndClaimIdIsNullAndCancelledAtUtcIsNull(long requestId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Invoice> findLockedByInvoiceIdAndCompanyId(long invoiceId, long companyId);

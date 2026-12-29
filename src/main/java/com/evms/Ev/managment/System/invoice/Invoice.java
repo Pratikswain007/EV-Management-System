@@ -35,6 +35,7 @@ public class Invoice {
     private Long requestId;
     private Long reportId;
     private Long warrantyRequestId;
+    private Long claimId;
     private boolean collectionClosed;
     private Long companyId;
     private Long customerId;

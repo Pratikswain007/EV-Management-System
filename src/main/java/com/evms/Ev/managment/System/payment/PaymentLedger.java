@@ -45,6 +45,8 @@ class PaymentLedger {
         jdbc.sql("""
                 SELECT invoice_id FROM invoices WHERE invoice_id=? AND customer_id=?
                 AND issue_date IS NOT NULL AND NOT collection_closed
+                AND (claim_id IS NULL OR EXISTS (SELECT 1 FROM warranty_claims c WHERE c.id=invoices.claim_id
+                    AND c.status=IF(invoices.purpose='CLAIM_INSPECTION','INSPECTION_PAYMENT_PENDING','SERVICE_PAYMENT_PENDING')))
                 AND (warranty_request_id IS NULL OR NOT EXISTS(
                     SELECT 1 FROM payment_orders o WHERE o.invoice_id=invoices.invoice_id AND o.state='PAID'))
                 FOR UPDATE

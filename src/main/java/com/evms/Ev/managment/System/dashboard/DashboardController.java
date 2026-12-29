@@ -28,13 +28,44 @@ public class DashboardController {
     public record Receivables(long outstandingInvoices, BigDecimal outstandingInr) {}
     public record Dashboard(Work work, List<Visit> nextVisits, Receivables billing, long unreadNotifications,
             long openTickets, long escalatedTickets, long resolvedTickets, long overdueTickets, long activeChargers,
-            Coverage warranties) {}
+            Coverage warranties, java.util.Map<String,Object> claims) {}
     public record AdminDashboard(Work work, long pendingVerifications, long openPaymentCases,
             long escalatedCases, long orderExceptions, long refundExceptions, long unreadNotifications,
             long openTickets, long escalatedTickets, long criticalTickets, long overdueTickets, long activeChargers,
-            Coverage warranties) {}
+            Coverage warranties, java.util.Map<String,Object> claims) {}
 
     public record Coverage(long active,long expiringWithin30Days,long expired) {}
+
+    private java.util.Map<String,Object> claims(String scope,Object... args) {
+        var result=db.queryForMap("""
+                SELECT COUNT(IF(status NOT IN ('CLOSED','CANCELLED','RESOLVED','REJECTED'),1,NULL)) AS openClaims,
+                  COUNT(IF(status IN ('SUBMITTED','TRIAGED','INSPECTION_PAID','SERVICE_PAID'),1,NULL)) AS awaitingCompany,
+                  COUNT(IF(status='INFORMATION_REQUIRED',1,NULL)) AS awaitingCustomer,
+                  COUNT(IF(status LIKE 'INSPECTION%%',1,NULL)) AS inspections,
+                  COUNT(IF(due_at<UTC_TIMESTAMP(6),1,NULL)) AS overdue,
+                  COUNT(IF(decision IN ('FULLY_COVERED','PARTIALLY_COVERED'),1,NULL)) AS approved,
+                  COUNT(IF(decision='EXCLUDED',1,NULL)) AS rejected,
+                  COUNT(IF(status IN ('CUSTOMER_DISPUTED','ADMIN_REVIEW'),1,NULL)) AS disputes,
+                  COUNT(successor_asset) AS replacements,
+                  AVG(TIMESTAMPDIFF(SECOND,created_at,resolved_at)) AS averageResolutionSeconds,
+                  COALESCE(SUM(IF(accepted,payable,0)),0) AS acceptedPaise
+                FROM warranty_claims c WHERE %s
+                """.formatted(scope),args);
+        if (!scope.contains("customer_id")) {
+            result.putAll(db.queryForMap("""
+                    SELECT COALESCE(SUM(net-fee),0) AS companyPaise,COALESCE(SUM(fee),0) AS platformPaise FROM (
+                      SELECT captured-refunded AS net,ROUND((captured-refunded)*commission_bps/10000,0) AS fee
+                      FROM claim_charges JOIN warranty_claims c ON c.id=claim_id WHERE %s
+                    ) revenue
+                    """.formatted(scope),args));
+            result.putAll(db.queryForMap("""
+                    SELECT COALESCE(SUM(parts_paise+labour_paise),0) AS repairCostPaise
+                    FROM warranty_claim_history JOIN warranty_claims c ON c.id=claim_id
+                    WHERE action_name='service-complete' AND %s
+                    """.formatted(scope),args));
+        }
+        return result;
+    }
 
     private Coverage coverage(String scope,Object... args) {
         return db.queryForObject("""
@@ -70,7 +101,7 @@ public class DashboardController {
                 count("SELECT COUNT(*) FROM support_tickets WHERE status='ESCALATED'"),
                 count("SELECT COUNT(*) FROM support_tickets WHERE priority='CRITICAL' AND status NOT IN ('CLOSED','RESOLVED')"),
                 count("SELECT COUNT(*) FROM support_tickets WHERE " + OVERDUE),
-                count("SELECT COUNT(*) FROM installed_chargers WHERE status='ACTIVE'"),coverage("TRUE"));
+                count("SELECT COUNT(*) FROM installed_chargers WHERE status='ACTIVE'"),coverage("TRUE"),claims("TRUE"));
     }
 
     @GetMapping("/api/admins/installation-requests/{id}/timeline")
@@ -107,7 +138,9 @@ public class DashboardController {
                 count(tickets + "status='RESOLVED'", id),
                 count(tickets + OVERDUE, id),
                 count("SELECT COUNT(*) FROM installed_chargers a JOIN installation_requests r USING(request_id)"
-                        + " WHERE a.status='ACTIVE' AND r." + column + "=?", id),coverage(column+"=?",id));
+                        + " WHERE a.status='ACTIVE' AND r." + column + "=?", id),coverage(column+"=?",id),
+                column.equals("company_id") && count("SELECT COUNT(*) FROM ev_companies WHERE company_id=? AND verification_status='VERIFIED'",id)==0
+                    ? java.util.Map.of() : claims("c."+column+"=?",id));
     }
 
     private Work work(String scope, Object... args) {
