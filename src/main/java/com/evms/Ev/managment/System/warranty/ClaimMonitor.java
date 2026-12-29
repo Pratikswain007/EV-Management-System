@@ -26,14 +26,17 @@ class ClaimMonitor {
                         .param(cursor)
                         .query(Long.class)
                         .list();
+        boolean successful=true;
         for (long id : ids) {
             try {
                 claims.recover(id);
             } catch (RuntimeException e) {
+                successful=false;
                 log.error("Claim recovery failed for {}", id, e);
             }
             cursor = id;
         }
         if (ids.size() < 100) cursor = 0;
+        if (successful) WarrantyOperations.heartbeat(db,"claims");
     }
 }
