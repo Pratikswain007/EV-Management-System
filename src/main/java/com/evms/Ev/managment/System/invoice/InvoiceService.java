@@ -38,11 +38,11 @@ public class InvoiceService {
     @Transactional
     public InvoiceResponse draft(long companyId, long requestId, String key) {
         var request = access.lockAssignedRequest(companyId, requestId);
-        var existing = invoices.findByRequestIdAndDraftKey(requestId, key);
+        var existing = invoices.findByRequestIdAndWarrantyRequestIdIsNullAndDraftKey(requestId, key);
         if (existing.isPresent()) {
             return response(existing.get());
         }
-        if (invoices.existsByRequestIdAndCancelledAtUtcIsNull(requestId)) {
+        if (invoices.existsByRequestIdAndWarrantyRequestIdIsNullAndCancelledAtUtcIsNull(requestId)) {
             throw conflict("This installation already has an active invoice.");
         }
         if (request.getStatus() != InstallationStatus.COMPLETED || request.getQuotation() == null

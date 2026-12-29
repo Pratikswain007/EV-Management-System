@@ -19,7 +19,7 @@ public record InvoiceResponse(long invoiceId, String invoiceNumber, long request
         var total = items.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         var cancelled = invoice.getCancelledAtUtc();
         boolean issued = invoice.getIssueDate() != null;
-        var balance = issued ? payments.outstanding(total) : BigDecimal.ZERO;
+        var balance = issued && !invoice.isCollectionClosed() ? payments.outstanding(total) : BigDecimal.ZERO;
         return new InvoiceResponse(invoice.getInvoiceId(), invoice.getInvoiceNumber(), invoice.getRequestId(),
                 invoice.getReportId(), invoice.getCompanyName(), invoice.getGstNumber(), invoice.getCustomerName(),
                 invoice.getServiceAddress(), invoice.getCurrency(), items, total, invoice.status(today, balance),

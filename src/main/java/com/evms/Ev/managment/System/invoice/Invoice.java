@@ -34,6 +34,8 @@ public class Invoice {
     private Long invoiceId;
     private Long requestId;
     private Long reportId;
+    private Long warrantyRequestId;
+    private boolean collectionClosed;
     private Long companyId;
     private Long customerId;
     private String companyName;
@@ -88,6 +90,7 @@ public class Invoice {
     }
 
     String status(LocalDate today, BigDecimal balance) {
+        if (collectionClosed) return "CLOSED";
         if (cancelledAtUtc != null) {
             return "CANCELLED";
         }

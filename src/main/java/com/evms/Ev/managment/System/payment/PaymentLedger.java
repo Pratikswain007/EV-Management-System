@@ -1,5 +1,6 @@
 package com.evms.Ev.managment.System.payment;
 
+import com.evms.Ev.managment.System.warranty.WarrantySales;
 import java.math.BigDecimal;
 import java.util.UUID;
 
@@ -21,6 +22,14 @@ import lombok.RequiredArgsConstructor;
 @Transactional(isolation = Isolation.READ_COMMITTED)
 class PaymentLedger {
     private final JdbcClient jdbc;
+    private final WarrantySales sales;
+    private record Purchase(long warrantyRequestId,String purpose) {}
+
+    boolean emiAvailable(long invoice) {
+        return jdbc.sql("SELECT purpose IN ('EXTENSION','RENEWAL') FROM invoices WHERE invoice_id=?")
+                .param(invoice).query(Boolean.class).single();
+    }
+
     private final PaymentBalances balances;
     private final CompanyInstallationAccess access;
 
@@ -29,8 +38,16 @@ class PaymentLedger {
 
     OrderRow reserveOrder(long customer, long invoice, String key, String receipt) {
         jdbc.sql("""
+                SELECT warranty_request_id,purpose FROM invoices
+                WHERE invoice_id=? AND customer_id=? AND warranty_request_id IS NOT NULL
+                """).params(invoice,customer).query(Purchase.class).optional()
+                .ifPresent(p->sales.checkout(p.warrantyRequestId,p.purpose));
+        jdbc.sql("""
                 SELECT invoice_id FROM invoices WHERE invoice_id=? AND customer_id=?
-                AND issue_date IS NOT NULL FOR UPDATE
+                AND issue_date IS NOT NULL AND NOT collection_closed
+                AND (warranty_request_id IS NULL OR NOT EXISTS(
+                    SELECT 1 FROM payment_orders o WHERE o.invoice_id=invoices.invoice_id AND o.state='PAID'))
+                FOR UPDATE
                 """).params(invoice, customer).query(Long.class).optional().orElseThrow(PaymentLedger::missing);
         var previous = jdbc.sql("SELECT * FROM payment_orders WHERE invoice_id=? AND request_key=?")
                 .params(invoice, key).query(OrderRow.class).optional();

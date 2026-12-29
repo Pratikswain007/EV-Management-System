@@ -25,7 +25,7 @@ final class InvoicePdf {
         try (var document = new Document()) {
             PdfWriter.getInstance(document, out);
             document.open();
-            document.add(new Paragraph("Installation invoice   " + invoice.invoiceNumber(), Liberation.SANS_BOLD.create(18)));
+            document.add(new Paragraph((invoice.items().containsKey("EQUIPMENT") ? "Installation invoice   " : "Warranty invoice   ") + invoice.invoiceNumber(), Liberation.SANS_BOLD.create(18)));
             document.add(new Paragraph("Issued " + invoice.issueDate() + "       Due " + invoice.dueDate(), regular));
             document.add(new Paragraph("Installation request " + invoice.requestId()
                     + "       Completion report " + invoice.reportId(), regular));
@@ -41,9 +41,13 @@ final class InvoicePdf {
             var table = new PdfPTable(new float[]{3, 2});
             table.setSpacingBefore(24);
             table.setWidthPercentage(100);
-            row(table, "Equipment", invoice.items().get("EQUIPMENT"), regular);
-            row(table, "Labour", invoice.items().get("LABOUR"), regular);
-            row(table, "Tax", invoice.items().get("TAX"), regular);
+            if (invoice.items().containsKey("EQUIPMENT")) {
+                row(table, "Equipment", invoice.items().get("EQUIPMENT"), regular);
+                row(table, "Labour", invoice.items().get("LABOUR"), regular);
+                row(table, "Tax", invoice.items().get("TAX"), regular);
+            } else {
+                invoice.items().forEach((label, value) -> row(table, label + " (tax inclusive)", value, regular));
+            }
             row(table, "Total", invoice.total(), bold);
             document.add(table);
         }

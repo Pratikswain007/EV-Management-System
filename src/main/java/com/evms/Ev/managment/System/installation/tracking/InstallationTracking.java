@@ -101,7 +101,7 @@ public class InstallationTracking {
         return db.query("""
                 SELECT i.invoice_id,i.issue_date,SUM(x.amount) AS total
                 FROM invoices i JOIN invoice_items x ON x.invoice_id=i.invoice_id
-                WHERE i.request_id=? AND i.issue_date IS NOT NULL AND i.cancelled_at_utc IS NULL
+                WHERE i.request_id=? AND i.purpose='INSTALLATION' AND i.issue_date IS NOT NULL AND i.cancelled_at_utc IS NULL
                 GROUP BY i.invoice_id,i.issue_date
                 """, (rs,n) -> {
             long invoice = rs.getLong(1);
