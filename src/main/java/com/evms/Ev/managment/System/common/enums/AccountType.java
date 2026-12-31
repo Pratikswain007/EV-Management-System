@@ -4,5 +4,6 @@ public enum AccountType {
 
     CUSTOMER,
     EV_COMPANY,
-    ADMIN
+    ADMIN,
+    TECHNICIAN
 }

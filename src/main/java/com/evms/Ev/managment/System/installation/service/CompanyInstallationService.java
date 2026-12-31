@@ -30,6 +30,7 @@ import com.evms.Ev.managment.System.installation.repository.InstallationRequestR
 @Service
 @Transactional(readOnly = true)
 public class CompanyInstallationService {
+    private final com.evms.Ev.managment.System.technician.TechnicianJobs jobs;
     private final NotificationEvents events;
 
     private final CompanyInstallationAccess access;
@@ -38,7 +39,8 @@ public class CompanyInstallationService {
     private final InstallationAttemptRepository attempts;
 
     public CompanyInstallationService(NotificationEvents events, CompanyInstallationAccess access, InstallationRequestRepository requests,
-            InstallationAttemptRepository attempts) {
+            InstallationAttemptRepository attempts, com.evms.Ev.managment.System.technician.TechnicianJobs jobs) {
+        this.jobs = jobs;
         this.events = events;
         this.attempts = attempts;
         this.access = access;
@@ -130,6 +132,7 @@ public class CompanyInstallationService {
                 technician.getTechnicianId(), InstallationStatus.IN_PROGRESS)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Technician is already working on an installation.");
         }
+        jobs.startAssigned("INSTALLATION",id,technician.getTechnicianId());
         request.start(nowUtc());
         requests.flush();
         events.installation(request.getRequestId(), true, "INSTALLATION_STARTED");
@@ -151,6 +154,7 @@ public class CompanyInstallationService {
         }
         attempts.save(new InstallationAttempt(request, AttemptOutcome.COMPLETED, now, null, null));
         request.complete(now);
+        jobs.finish("INSTALLATION",id,"COMPLETED");
         requests.flush();
         events.installation(request.getRequestId(), true, "INSTALLATION_COMPLETED");
         return InstallationRequestMapper.toResponse(request);
@@ -189,6 +193,7 @@ public class CompanyInstallationService {
         }
         attempts.save(new InstallationAttempt(request, outcome, now, reason, remarks));
         request.closeUnsuccessfulVisit(target);
+        jobs.finish("INSTALLATION",request.getRequestId(),target.name());
         requests.flush();
         events.installation(request.getRequestId(), true, "INSTALLATION_" + outcome);
         return InstallationRequestMapper.toResponse(request);

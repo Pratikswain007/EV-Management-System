@@ -31,6 +31,7 @@ class Claims {
     private final NotificationEvents events;
     private final ClaimBilling billing;
     private final ChargerRegistry registry;
+    private final com.evms.Ev.managment.System.technician.TechnicianJobs jobs;
 
     @Value("${evms.claim.window-days:30}")
     int window;
@@ -598,7 +599,8 @@ class Claims {
         Claim c = owned(jwt, id);
         require(c.version == b.version);
         if (b.technicianId != null || b.serviceEndsAt != null) {
-            require(action.equals("schedule-service") && b.technicianId != null && b.serviceEndsAt != null);
+            require(Set.of("schedule-service","schedule","replacement").contains(action)
+                    && b.technicianId != null && b.serviceEndsAt != null && b.scheduledAt != null);
         }
         // Customers may supply a reason and version only. No financial or operational fields.
         if ("CUSTOMER".equals(jwt.getClaimAsString("accountType"))
@@ -639,15 +641,19 @@ class Claims {
                 }
             }
             case "schedule" -> {
-                require(c.is("INSPECTION_REQUIRED", "INSPECTION_PAID"));
+                require(c.is("INSPECTION_REQUIRED", "INSPECTION_PAID") ||
+                        (c.is("INSPECTION_SCHEDULED") && b.technicianId!=null));
                 billing.gate(c);
                 future(b);
+                assignVisit(c,b,"INSPECTION");
                 next = "INSPECTION_SCHEDULED";
             }
             case "result" -> {
                 require(c.is("INSPECTION_SCHEDULED") && b.passed != null);
                 billing.gate(c);
                 arrived(id, "schedule");
+                jobs.start("INSPECTION",id);
+                jobs.finish("INSPECTION",id,"COMPLETED");
                 db.sql("UPDATE warranty_claims SET inspection_done=TRUE WHERE id=?")
                         .param(id)
                         .update();
@@ -722,11 +728,12 @@ class Claims {
                 next = "SERVICE_PAYMENT_PENDING";
             }
             case "schedule-service" -> {
-                require(c.is("APPROVED", "SERVICE_PAID") && !c.replacement);
+                require((c.is("APPROVED", "SERVICE_PAID") || c.is("SERVICE_SCHEDULED") && b.technicianId!=null)
+                        && !c.replacement);
                 active(c);
                 billing.gate(c);
                 future(b);
-                if (b.technicianId != null) checkServiceAssignment(c, b);
+                assignVisit(c,b,"REPAIR");
                 next = "SERVICE_SCHEDULED";
             }
             case "service-start" -> {
@@ -734,6 +741,10 @@ class Claims {
                 active(c);
                 billing.gate(c);
                 arrived(id, "schedule-service");
+                db.sql("""
+                        SELECT technician_id FROM warranty_claim_history WHERE claim_id=? AND action_name='schedule-service'
+                        ORDER BY version DESC LIMIT 1
+                        """).param(id).query(Long.class).optional().ifPresent(tech->jobs.startAssigned("REPAIR",id,tech));
                 next = "IN_SERVICE";
                 hours = serviceDays * 48;
             }
@@ -743,17 +754,24 @@ class Claims {
                 billing.gate(c);
                 require(cost(b) >= c.payable);
                 next = "REPAIR_COMPLETED";
+                jobs.finish("REPAIR",id,"COMPLETED");
             }
             case "replacement" -> {
                 active(c);
                 billing.gate(c);
-                if (c.is("REPLACEMENT_APPROVED")) {
+                if (c.is("REPLACEMENT_APPROVED") && b.technicianId==null) {
                     require(b.notes != null && !b.notes.isBlank());
+                    jobs.start("REPLACEMENT",id);
                     next = "REPLACEMENT_IN_PROGRESS";
                 } else {
                     require(
-                            c.is("APPROVED", "SERVICE_PAID", "IN_SERVICE")
+                            c.is("APPROVED", "SERVICE_PAID", "IN_SERVICE","REPLACEMENT_APPROVED")
                                     && (!c.accepted || c.replacement));
+                    jobs.finish("REPAIR",id,"CANCELLED");
+                    if (b.technicianId!=null) {
+                        future(b);
+                        assignVisit(c,b,"REPLACEMENT");
+                    }
                     next = "REPLACEMENT_APPROVED";
                 }
             }
@@ -762,6 +780,7 @@ class Claims {
                 active(c);
                 billing.gate(c);
                 transfer(jwt, c, b);
+                jobs.finish("REPLACEMENT",id,"COMPLETED");
                 next = "REPLACEMENT_COMPLETED";
             }
             case "resolve" -> {
@@ -790,6 +809,7 @@ class Claims {
                         .param(id)
                         .update();
                 next = "CANCELLED";
+                jobs.finish("INSPECTION",id,"CANCELLED");
                 hours = 0;
             }
             case "dispute" -> {
@@ -848,7 +868,9 @@ class Claims {
         return detail(jwt, id);
     }
 
-    private void checkServiceAssignment(Claim c, Command b) {
+    private void assignVisit(Claim c, Command b,String kind) {
+        if (b.technicianId==null) return;
+        if (!kind.equals("REPAIR")) jobs.requirePortal(c.companyId,b.technicianId);
         require(b.serviceEndsAt.isAfter(b.scheduledAt)
                 && !b.serviceEndsAt.isAfter(b.scheduledAt.plusDays(1)));
         require(db.sql("""
@@ -857,13 +879,16 @@ class Claims {
                 """).params(b.technicianId,c.companyId).query(Long.class).single()==1);
         require(db.sql("""
                 SELECT COUNT(*) FROM installation_requests
-                WHERE technician_id=? AND status='SCHEDULED' AND starts_at_utc<? AND ends_at_utc>?
+                WHERE technician_id=? AND completed_at_utc IS NULL AND starts_at_utc<? AND ends_at_utc>?
                 """).params(b.technicianId,b.serviceEndsAt,b.scheduledAt).query(Long.class).single()==0);
         require(db.sql("""
                 SELECT COUNT(*) FROM warranty_claim_history h JOIN warranty_claims c ON c.id=h.claim_id
                 WHERE h.technician_id=? AND c.status IN ('SERVICE_SCHEDULED','IN_SERVICE')
-                  AND h.scheduled_at<? AND h.service_ends_at>?
-                """).params(b.technicianId,b.serviceEndsAt,b.scheduledAt).query(Long.class).single()==0);
+                  AND h.scheduled_at<? AND h.service_ends_at>? AND c.id<>?
+                  AND h.version=(SELECT MAX(x.version) FROM warranty_claim_history x
+                    WHERE x.claim_id=c.id AND x.action_name='schedule-service')
+                """).params(b.technicianId,b.serviceEndsAt,b.scheduledAt,c.id).query(Long.class).single()==0);
+        jobs.offer(c.companyId,b.technicianId,kind,c.id,b.scheduledAt,b.serviceEndsAt);
     }
 
     long cost(Command b) {
@@ -881,12 +906,11 @@ class Claims {
     void arrived(long id, String action) {
         require(
                 db.sql(
-                                        "SELECT COUNT(*) FROM warranty_claim_history WHERE"
-                                                + " claim_id=? AND action_name=? AND"
-                                                + " scheduled_at<=UTC_TIMESTAMP(6)")
+                                        "SELECT scheduled_at<=UTC_TIMESTAMP(6) FROM warranty_claim_history WHERE"
+                                                + " claim_id=? AND action_name=? ORDER BY version DESC LIMIT 1")
                                 .params(id, action)
                                 .query(Integer.class)
-                                .single()
+                                .optional().orElse(0)
                         == 1);
     }
 

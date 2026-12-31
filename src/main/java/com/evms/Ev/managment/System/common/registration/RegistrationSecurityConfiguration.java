@@ -34,6 +34,8 @@ public class RegistrationSecurityConfiguration {
                                 CustomerLoginController.LOGIN_PATH,
                                 EvCompanyLoginController.LOGIN_PATH,
                                 AdminLoginController.LOGIN_PATH).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/technicians/login", "/api/technicians/activate").permitAll()
+                        .requestMatchers("/api/technicians/**").hasRole("TECHNICIAN")
                         .requestMatchers("/api/customers/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/companies/warranties", "/api/companies/warranties/**",
                                 "/api/companies/chargers", "/api/companies/chargers/**")

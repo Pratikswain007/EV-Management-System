@@ -24,8 +24,11 @@ public class AccountTokenConverter implements Converter<Jwt, JwtAuthenticationTo
     private final CustomerRepository customers;
     private final EvCompanyRepository companies;
     private final AdminRepository admins;
+    private final org.springframework.jdbc.core.simple.JdbcClient db;
 
-    public AccountTokenConverter(CustomerRepository customers, EvCompanyRepository companies, AdminRepository admins) {
+    public AccountTokenConverter(CustomerRepository customers, EvCompanyRepository companies, AdminRepository admins,
+            org.springframework.jdbc.core.simple.JdbcClient db) {
+        this.db = db;
         this.customers = customers;
         this.companies = companies;
         this.admins = admins;
@@ -50,6 +53,8 @@ public class AccountTokenConverter implements Converter<Jwt, JwtAuthenticationTo
         List<GrantedAuthority> authorities = new ArrayList<>();
         authorities.add(new SimpleGrantedAuthority("ROLE_" + type.name()));
         switch (type) {
+            case TECHNICIAN -> db.sql("SELECT technician_id FROM active_technician_accounts WHERE technician_id=?")
+                    .param(id.longValue()).query(Long.class).optional().orElseThrow(this::invalidToken);
             case CUSTOMER -> customers.findByCustomerIdAndStatus(id.longValue(), AccountStatus.ACTIVE)
                     .orElseThrow(this::invalidToken);
             case ADMIN -> admins.findByAdminIdAndStatus(id.longValue(), AccountStatus.ACTIVE)

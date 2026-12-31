@@ -21,6 +21,7 @@ public class WarrantySales {
     private final Warranties warranties;
     private final NotificationEvents events;
     private final WarrantyBilling billing;
+    private final com.evms.Ev.managment.System.technician.TechnicianJobs jobs;
     private static final String REVIEW_FILTER="""
         AND (status='PAYMENT_REVIEW' OR EXISTS (
           SELECT 1 FROM warranty_request_history h WHERE h.warranty_request_id=warranty_requests.id
@@ -36,7 +37,7 @@ public class WarrantySales {
                    boolean sellExtension,boolean sellRenewal) {}
     record Apply(@Positive long planId,@NotNull @Pattern(regexp="[a-zA-Z0-9._~-]{1,100}") String requestKey) {}
     record Change(@NotNull @PositiveOrZero Long version,@Size(max=500) String reason,
-                  LocalDateTime scheduledAt,Boolean passed) {}
+                  LocalDateTime scheduledAt,Boolean passed,@Positive Long technicianId,LocalDateTime serviceEndsAt) {}
     record Window(long warrantyId,long assetId,long companyId,long customerId,String family,LocalDate expiresOn,
                   String kind,boolean inspection,int approvalDays,int inspectionDays,LocalDate cutoff,String eligibility) {}
     record Request(long id,long originalId,long planId,long assetId,long companyId,long customerId,String family,
@@ -177,6 +178,8 @@ public class WarrantySales {
                 .forEach(id->events.record("ADMIN:"+id,"WARRANTY_PAYMENT_REVIEW","WARRANTY_REQUEST",r.id));
     }
     void move(Request r,String actor,String state,String reason) {
+        if (r.is("INSPECTION_SCHEDULED") && !state.equals("INSPECTION_SCHEDULED"))
+            jobs.finish("RENEWAL_INSPECTION",r.id,state.startsWith("INSPECTION_")?"COMPLETED":"CANCELLED");
         db.sql("UPDATE warranty_requests SET status=?,version=version+1 WHERE id=?").params(state,r.id).update();
         log(r,actor,state,reason);
     }
@@ -225,13 +228,19 @@ public class WarrantySales {
             }
             case "inspection" -> {
                 if (r.is("UNDER_REVIEW")) {
-                    check(c.scheduledAt==null);
+                    check(c.scheduledAt==null && c.technicianId==null && c.serviceEndsAt==null);
                     db.sql("UPDATE warranty_requests SET inspection_required=TRUE WHERE id=?").param(id).update();
                     billing.create(r,"INSPECTION",30000,r.dueOn);
                     move(r,actor,"INSPECTION_REQUIRED",c.reason);
                 } else {
-                    check(r.is("INSPECTION_PAID") && billing.inspected(id) && c.scheduledAt!=null
+                    check((r.is("INSPECTION_PAID") || r.is("INSPECTION_SCHEDULED") && c.technicianId!=null)
+                        && billing.inspected(id) && c.scheduledAt!=null
                         && c.scheduledAt.isAfter(LocalDateTime.now(ZoneOffset.UTC)) && !c.scheduledAt.toLocalDate().isAfter(w.cutoff));
+                    if (c.technicianId!=null || c.serviceEndsAt!=null) {
+                        check(c.technicianId!=null && c.serviceEndsAt!=null);
+                        jobs.requirePortal(r.companyId,c.technicianId);
+                        jobs.offer(r.companyId,c.technicianId,"RENEWAL_INSPECTION",id,c.scheduledAt,c.serviceEndsAt);
+                    }
                     db.sql("UPDATE warranty_requests SET scheduled_at=? WHERE id=?").params(c.scheduledAt,id).update();
                     move(r,actor,"INSPECTION_SCHEDULED",c.scheduledAt.toString());
                 }
@@ -239,6 +248,7 @@ public class WarrantySales {
             case "result" -> {
                 check(r.is("INSPECTION_SCHEDULED") && billing.inspected(id) && c.passed!=null
                     && !r.scheduledAt.isAfter(LocalDateTime.now(ZoneOffset.UTC)) && c.reason!=null && !c.reason.isBlank());
+                jobs.start("RENEWAL_INSPECTION",id);
                 if (c.passed) db.sql("""
                     UPDATE warranty_requests SET passed_on=UTC_DATE(),due_on=LEAST(due_on,?),warned=FALSE WHERE id=?
                     """).params(today().plusDays(w.inspectionDays-1),id).update();

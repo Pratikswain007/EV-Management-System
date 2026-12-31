@@ -32,6 +32,7 @@ import com.evms.Ev.managment.System.installation.repository.TechnicianRepository
 @Service
 @Transactional(readOnly = true)
 public class InstallationSchedulingService {
+    private final com.evms.Ev.managment.System.technician.TechnicianJobs jobs;
     private final NotificationEvents events;
 
     private final CompanyInstallationAccess access;
@@ -39,8 +40,10 @@ public class InstallationSchedulingService {
     private final TechnicianRepository technicians;
     private final InstallationAttemptRepository attempts;
 
-    public InstallationSchedulingService(NotificationEvents events, CompanyInstallationAccess access,
+    public InstallationSchedulingService(com.evms.Ev.managment.System.technician.TechnicianJobs jobs,
+            NotificationEvents events, CompanyInstallationAccess access,
             InstallationRequestRepository requests, TechnicianRepository technicians, InstallationAttemptRepository attempts) {
+        this.jobs = jobs;
         this.events = events;
         this.attempts = attempts;
         this.access = access;
@@ -93,12 +96,14 @@ public class InstallationSchedulingService {
         }
         if (request.getTechnician() != null) {
             requireAvailable(request.getTechnician(), id, start, end);
+            jobs.offer(companyId,request.getTechnician().getTechnicianId(),"INSTALLATION",id,start,end);
         }
         if (request.getStatus() == InstallationStatus.SCHEDULED) {
             attempts.save(new InstallationAttempt(request, AttemptOutcome.RESCHEDULED,
                     LocalDateTime.now(ZoneOffset.UTC), null, null));
         }
         request.schedule(start, end);
+        jobs.requireSurveyClosed(id);
         requests.flush();
         events.installation(request.getRequestId(), true, "SCHEDULE_UPDATED");
         return InstallationRequestMapper.toResponse(request);
@@ -108,12 +113,15 @@ public class InstallationSchedulingService {
     public InstallationRequestResponse assign(long companyId, long id, long technicianId) {
         var request = access.lockAssignedRequest(companyId, id);
         if (request.getTechnician() != null && request.getTechnician().getTechnicianId() == technicianId) {
+            if (request.getStatus()==InstallationStatus.SCHEDULED && request.getStartsAtUtc().isAfter(LocalDateTime.now(ZoneOffset.UTC)))
+                jobs.offer(companyId,technicianId,"INSTALLATION",id,request.getStartsAtUtc(),request.getEndsAtUtc());
             return InstallationRequestMapper.toResponse(request);
         }
         requireUpcoming(request);
         var technician = findTechnician(companyId, technicianId);
         requireAvailable(technician, id, request.getStartsAtUtc(), request.getEndsAtUtc());
         request.assignTechnician(technician);
+        jobs.offer(companyId,technicianId,"INSTALLATION",id,request.getStartsAtUtc(),request.getEndsAtUtc());
         requests.flush();
         events.installation(request.getRequestId(), true, "TECHNICIAN_ASSIGNED");
         return InstallationRequestMapper.toResponse(request);
@@ -125,6 +133,7 @@ public class InstallationSchedulingService {
         requireUpcoming(request);
         if (request.getTechnician() != null) {
             request.assignTechnician(null);
+            jobs.finish("INSTALLATION",id,"CANCELLED");
             requests.flush();
             events.installation(request.getRequestId(), true, "TECHNICIAN_UNASSIGNED");
         }
@@ -151,6 +160,7 @@ public class InstallationSchedulingService {
         access.lockVerifiedCompany(companyId);
         var technician = findTechnician(companyId, technicianId);
         var now = LocalDateTime.now(ZoneOffset.UTC);
+        if (!active) jobs.requireIdle(technicianId);
         if (!active && (requests.countOpenVisits(technicianId, now) > 0
                 || requests.countWarrantyOverlaps(technicianId, now, LocalDateTime.of(9999, 12, 31, 23, 59)) > 0)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Technician has ongoing or upcoming visits.");

@@ -28,9 +28,12 @@ public class AuthenticationService {
     private final PasswordEncoder passwords;
     private final JwtService tokens;
     private final String missingAccountHash;
+    private final org.springframework.jdbc.core.simple.JdbcClient db;
 
     public AuthenticationService(CustomerRepository customers, EvCompanyRepository companies,
-            AdminRepository admins, PasswordEncoder passwords, JwtService tokens) {
+            AdminRepository admins, PasswordEncoder passwords, JwtService tokens,
+            org.springframework.jdbc.core.simple.JdbcClient db) {
+        this.db = db;
         this.customers = customers;
         this.companies = companies;
         this.admins = admins;
@@ -43,6 +46,13 @@ public class AuthenticationService {
     public LoginResponse login(AccountType type, LoginRequest request) {
         String email = request.email().toLowerCase(Locale.ROOT);
         return switch (type) {
+            case TECHNICIAN -> {
+                record Credentials(long technicianId, String passwordHash) {}
+                var account = db.sql("SELECT technician_id,password_hash FROM active_technician_accounts WHERE email=?")
+                        .param(email).query(Credentials.class).optional().orElseThrow(() -> unknownAccount(request));
+                verify(request, account.passwordHash(), AccountStatus.ACTIVE);
+                yield tokens.issue(type, account.technicianId(), email);
+            }
             case CUSTOMER -> {
                 var customer = customers.findByEmail(email).orElseThrow(() -> unknownAccount(request));
                 verify(request, customer.getPasswordHash(), customer.getStatus());

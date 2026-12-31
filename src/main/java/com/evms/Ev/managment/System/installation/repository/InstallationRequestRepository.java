@@ -42,6 +42,8 @@ public interface InstallationRequestRepository extends JpaRepository<Installatio
             SELECT COUNT(*) FROM warranty_claim_history h JOIN warranty_claims c ON c.id=h.claim_id
             WHERE h.technician_id=:technicianId AND c.status IN ('SERVICE_SCHEDULED','IN_SERVICE')
               AND h.scheduled_at<:windowEnd AND h.service_ends_at>:windowStart
+              AND h.version=(SELECT MAX(x.version) FROM warranty_claim_history x
+                  WHERE x.claim_id=c.id AND x.action_name='schedule-service')
             """, nativeQuery = true)
     long countWarrantyOverlaps(long technicianId, LocalDateTime windowStart, LocalDateTime windowEnd);
 
